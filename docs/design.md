@@ -33,8 +33,16 @@ This is a living engineering document updated as each milestone (`M0`–`M4`) cl
 - **At-most-once deduplication:** `kv.Server` maintains `dedup map[ClientID]dedupEntry{SeqNum, Reply}`. Mutating operations (`Put`, `Delete`) with `SeqNum <= prev.SeqNum` return the cached reply without re-mutating `s.data`, surviving retries and leader failovers.
 - **Client routing (`pkg/client/client.go`):** `Client` reuses the exact `(ClientID, SeqNum)` across retries of an operation, follows `LeaderHint` immediately on `ErrNotLeader`, falls back to round-robin + seeded jittered exponential backoff, and exposes `OpHook` for P2 Porcupine recording and latency benchmarks.
 
-## 5. Snapshots & Log Compaction
-*(Populated at M3 exit — `RAFT-13`, `RAFT-14`)*
+## 5. Snapshots & Log Compaction (M3)
 
-## 6. Notable Bugs Caught by Chaos & Linearizability Testing
-*(Populated during M3 — `RAFT-15`, `RAFT-16`)*
+- **Atomic snapshot boundary:** `kv.EncodeSnapshot` deterministically serializes both the KV map (`map[string]string`) and the client deduplication table (`map[uint64]dedupEntry`) in sorted-key order. When `lastApplied - lastSnapshotIndex >= SnapshotThreshold`, `kv.Server` encodes the snapshot under `s.mu`, releases `s.mu`, and invokes `raft.Node.Snapshot(index, bytes)` so disk `fsync` never blocks client handlers or RPCs.
+- **Sentinel `log[0]` compaction:** `raftLog.compactTo(index, term)` preserves any suffix after `index` if the term matches, or replaces the log with the single sentinel `entries[0] = (index, term)`. `DiskStorage.SaveSnapshot` writes `snapshot.bin` atomically first, then rewrites `wal.bin` atomically with only post-snapshot entries.
+- **Chunked `InstallSnapshot` (Raft §7):** When `nextIndex[peer] <= log.baseIndex()`, the leader streams the snapshot in 64 KiB chunks (`Offset`, `Data`, `Done`). On `Done == true`, the follower persists `snapshot.bin` atomically before replying, compacts its log, advances `commitIndex`, and enqueues `pendingSnap` so `applyLoop` delivers `ApplyMsg{SnapshotValid: true}` before any post-snapshot log entries.
+- **Boot recovery:** On restart, `NewNode` loads `snapshot.bin` first and schedules `pendingSnap` on `applyLoop` so `kv.Server` restores both KV data and client deduplication state strictly before replaying post-snapshot WAL entries.
+
+## 6. Notable Bugs Caught by Chaos & Linearizability Testing (M3)
+
+1. **Raft §5.4.2 prior-term commit stall after rapid leadership handover (`RAFT-07`):** Caught on `seed=1` of `TestP0SafetyConvergence20Seeds` when a leader committed an entry in Term 2 and stepped down to a Term 5 leader before followers received the updated `LeaderCommit`. Because §5.4.2 forbids the Term 5 leader from committing Term 2 entries directly, followers stalled until a new entry was proposed. Fixed by appending a Raft §8 blank `NoOp` entry on `becomeLeaderLocked` (replicated/committed normally, skipped before `ApplyCh`).
+2. **SafetyChecker false positive on compacted leader log prefixes (`RAFT-15`):** Caught on `seed=42` of `TestChaosFaultInjection` when active snapshotting (`SnapshotThreshold=12`) compacted index 1 on leader 1, triggering a false Leader Append-Only alert. Fixed `checkAppendOnly` to treat entries `<= s.LastIncludedIndex` as legitimately compacted.
+3. **Non-atomic live cluster snapshot artifact in Leader Completeness (`RAFT-16`):** Caught on `seed=46` of `TestLinearizabilityUnderChaos` when `CheckCluster` snapshotted leader 1 at `t=0` and follower 2 at `t=10µs` after index 4183 committed in the same term 3. Aligned `SafetyChecker` strictly to Raft Figure 3 (`T' > T`).
+4. **Disk `fsync` latency vs. aggressive simulation timeouts (`RAFT-09` / `RAFT-12`):** Under parallel `go test -race ./...` execution on macOS APFS, `fsync` bursts exceeded 60 ms simulation timeouts. Disk-backed clusters now use standard Raft §5.6 timeouts (`200–400 ms` / `250–500 ms` election, `45–50 ms` heartbeat).
