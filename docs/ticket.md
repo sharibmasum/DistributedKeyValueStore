@@ -27,7 +27,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-04** | `[x]` | Raft Node Skeleton, Follower/Candidate States & `RequestVote` | M1 | P0 | RAFT | FR-01, FR-02, FR-03, FR-05 | RAFT-02, RAFT-03 |
 | **RAFT-05** | `[x]` | Leader Election, Heartbeats & Re-Election Tests | M1 | P0 | RAFT | FR-01, FR-02, FR-04 | RAFT-04 |
 | **RAFT-06** | `[x]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
-| **RAFT-07** | `[ ]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
+| **RAFT-07** | `[x]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
 | **RAFT-08** | `[ ]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
 | **RAFT-09** | `[ ]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
 | **RAFT-10** | `[ ]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
@@ -125,9 +125,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P0 | **Area:** `RAFT` | **PRD Refs:** `FR-21`, `NFR-01` | **Depends On:** `RAFT-06`
 - **Files:** `pkg/raft/invariants.go`, `test/integration/safety_test.go`, `docs/design.md`
 - **Tasks:**
-  - [ ] Build reusable safety invariant monitor verifying: (1) Election Safety, (2) Leader Append-Only, (3) Log Matching, (4) Leader Completeness, (5) State-Machine Safety.
-  - [ ] Wire the invariant monitor into multi-node P0 tests with repeated leader kills, partitions, and message drops.
-  - [ ] Document P0 Raft state machine and locking discipline in `docs/design.md`.
+  - [x] Build reusable safety invariant monitor verifying: (1) Election Safety, (2) Leader Append-Only, (3) Log Matching, (4) Leader Completeness, (5) State-Machine Safety.
+  - [x] Wire the invariant monitor into multi-node P0 tests with repeated leader kills, partitions, and message drops.
+  - [x] Document P0 Raft state machine and locking discipline in `docs/design.md`.
 - **Acceptance Criteria:**
   - All 5 Raft safety properties pass across 20+ seeded P0 fault runs with `go test -race ./...`.
 

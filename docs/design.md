@@ -4,8 +4,13 @@ This is a living engineering document updated as each milestone (`M0`–`M4`) cl
 
 ---
 
-## 1. Raft State Machine & Locking Discipline
-*(Populated at M1 exit — `RAFT-07`)*
+## 1. Raft State Machine & Locking Discipline (M1)
+
+- **Three goroutines per node:** `electionLoop` (randomized election timer seeded per node), `heartbeatLoop` (periodic `AppendEntries` + immediate wake on `Propose`/election win), and `applyLoop` (strict ascending index delivery to `ApplyCh`). All goroutines share a `context.CancelFunc` and `sync.WaitGroup` so `Stop()` terminates cleanly with zero goroutine leaks under `-race`.
+- **Zero locks across I/O or channel sends:** `Node.mu` protects in-memory state only. Before sending `RequestVote`/`AppendEntries` RPCs or delivering `ApplyMsg` to `ApplyCh`, the node snapshots the minimal required state, releases `Node.mu`, performs the RPC or send, then re-acquires `Node.mu` and re-validates `role` and `currentTerm` before mutating state.
+- **Persistence ordering:** `currentTerm`, `votedFor`, and log truncations/appends are always persisted to `Storage` **before** replying to `RequestVote`/`AppendEntries` or broadcasting vote requests.
+- **Sentinel log indexing:** `raftLog.entries[0]` permanently holds `(lastIncludedIndex, lastIncludedTerm)`. All callers route through `sliceIndex`, `entryAt`, `termAt`, `sliceFrom`, and `truncateFrom` so compaction cannot introduce off-by-one bugs.
+- **Figure-8 (§5.4.2) + start-of-term no-op (§8):** `advanceCommitIndexLocked` only commits entries where `entry.Term == currentTerm`. During 20-seed safety testing (`RAFT-07`), a leader step-down immediately after committing a prior-term entry demonstrated §5.4.2 liveness stall on the newly elected leader; appending a blank Raft §8 `NoOp` entry on `becomeLeaderLocked` (replicated and committed normally, skipped before `ApplyCh`) resolves prior-term commit visibility cleanly while preserving §5.4.2 safety.
 
 ## 2. Deterministic Simulated Network (`simnet`) & Core Boundaries (M0)
 
