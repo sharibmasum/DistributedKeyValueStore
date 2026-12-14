@@ -40,7 +40,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-17** | `[x]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
 | **RAFT-18** | `[x]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
 | **RAFT-19** | `[x]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
-| **RAFT-20** | `[ ]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
+| **RAFT-20** | `[x]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-21** | `[ ]` | Stretch: Multi-Raft Key-Range Sharding | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-22** | `[ ]` | Stretch: Live Read-Only Cluster Web Dashboard | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 
@@ -276,8 +276,8 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 ### RAFT-20: Stretch — Dynamic Cluster Membership Changes (Raft §6)
 - **Priority:** P3 | **Area:** `STRETCH` | **PRD Refs:** `FR-25` | **Depends On:** `RAFT-18`
 - **Tasks:**
-  - [ ] Implement single-server configuration changes (`AddServer` / `RemoveServer`) serialized one at a time via Raft log entries.
-  - [ ] Add integration tests expanding a 3-node cluster to 5 nodes and shrinking back to 3 under active client load.
+  - [x] Implement single-server configuration changes (`AddServer` / `RemoveServer`) serialized one at a time via Raft log entries.
+  - [x] Add integration tests expanding a 3-node cluster to 5 nodes and shrinking back to 3 under active client load.
 - **Acceptance Criteria:**
   - Membership changes preserve all 5 Raft safety properties and Porcupine linearizability under `-race`.
 
