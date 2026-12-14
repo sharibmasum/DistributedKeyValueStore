@@ -13,12 +13,20 @@ type applyResult struct {
 	reply ClientReply
 }
 
+// dedupEntry caches the highest applied sequence number and reply for a client
+// to guarantee at-most-once write semantics across retries and leader failovers.
+type dedupEntry struct {
+	SeqNum uint64
+	Reply  ClientReply
+}
+
 // Server wraps a Raft Node with a linearizable in-memory key-value state machine.
 type Server struct {
 	mu           sync.Mutex
 	node         *raft.Node
 	applyCh      <-chan raft.ApplyMsg
 	data         map[string]string
+	dedup        map[uint64]dedupEntry
 	lastApplied  uint64
 	waiters      map[uint64]chan applyResult
 	earlyResults map[uint64]applyResult
@@ -34,6 +42,7 @@ func NewServer(node *raft.Node, applyCh <-chan raft.ApplyMsg) *Server {
 		node:         node,
 		applyCh:      applyCh,
 		data:         make(map[string]string),
+		dedup:        make(map[uint64]dedupEntry),
 		waiters:      make(map[uint64]chan applyResult),
 		earlyResults: make(map[uint64]applyResult),
 		stopCh:       make(chan struct{}),
@@ -187,21 +196,39 @@ func (s *Server) applyLoop() {
 }
 
 func (s *Server) applyCommandLocked(cmd Command) ClientReply {
-	switch cmd.Op {
-	case OpGet:
+	if cmd.Op == OpGet {
 		val, found := s.data[cmd.Key]
 		return ClientReply{
 			Err:   OK,
 			Value: val,
 			Found: found,
 		}
+	}
+
+	// Enforce at-most-once semantics for mutating operations (Put, Delete).
+	if cmd.ClientID != 0 && cmd.SeqNum > 0 {
+		if prev, ok := s.dedup[cmd.ClientID]; ok && cmd.SeqNum <= prev.SeqNum {
+			return prev.Reply
+		}
+	}
+
+	var reply ClientReply
+	switch cmd.Op {
 	case OpPut:
 		s.data[cmd.Key] = cmd.Value
-		return ClientReply{Err: OK}
+		reply = ClientReply{Err: OK}
 	case OpDelete:
 		delete(s.data, cmd.Key)
-		return ClientReply{Err: OK}
+		reply = ClientReply{Err: OK}
 	default:
-		return ClientReply{Err: OK}
+		reply = ClientReply{Err: OK}
 	}
+
+	if cmd.ClientID != 0 && cmd.SeqNum > 0 {
+		s.dedup[cmd.ClientID] = dedupEntry{
+			SeqNum: cmd.SeqNum,
+			Reply:  reply,
+		}
+	}
+	return reply
 }

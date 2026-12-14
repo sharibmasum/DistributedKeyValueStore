@@ -31,7 +31,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-08** | `[x]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
 | **RAFT-09** | `[x]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
 | **RAFT-10** | `[x]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
-| **RAFT-11** | `[ ]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
+| **RAFT-11** | `[x]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
 | **RAFT-12** | `[ ]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
 | **RAFT-13** | `[ ]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
 | **RAFT-14** | `[ ]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
@@ -173,9 +173,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P1 | **Area:** `KV` | **PRD Refs:** `FR-15`, §8.2 | **Depends On:** `RAFT-10`
 - **Files:** `pkg/kv/server.go`, `pkg/kv/dedup_test.go`
 - **Tasks:**
-  - [ ] Maintain `lastAppliedSeq map[uint64]dedupEntry` (`SeqNum`, cached `ClientReply`) inside the KV state machine.
-  - [ ] Before mutating the KV map on `Put`/`Delete`, skip re-execution if `cmd.SeqNum <= lastAppliedSeq[cmd.ClientID].SeqNum` and return the cached reply.
-  - [ ] Write tests injecting duplicate proposals (same `ClientID`, `SeqNum`) across leader failovers and dropped replies, proving at-most-once execution.
+  - [x] Maintain `lastAppliedSeq map[uint64]dedupEntry` (`SeqNum`, cached `ClientReply`) inside the KV state machine.
+  - [x] Before mutating the KV map on `Put`/`Delete`, skip re-execution if `cmd.SeqNum <= lastAppliedSeq[cmd.ClientID].SeqNum` and return the cached reply.
+  - [x] Write tests injecting duplicate proposals (same `ClientID`, `SeqNum`) across leader failovers and dropped replies, proving at-most-once execution.
 - **Acceptance Criteria:**
   - Duplicate/retried writes never overwrite newer values or double-apply across leader changes.
 
