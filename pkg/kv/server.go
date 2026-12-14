@@ -1,0 +1,207 @@
+package kv
+
+import (
+	"context"
+	"sync"
+	"time"
+
+	"github.com/sharibmasum/DistributedKeyValueStore/pkg/raft"
+)
+
+type applyResult struct {
+	term  uint64
+	reply ClientReply
+}
+
+// Server wraps a Raft Node with a linearizable in-memory key-value state machine.
+type Server struct {
+	mu           sync.Mutex
+	node         *raft.Node
+	applyCh      <-chan raft.ApplyMsg
+	data         map[string]string
+	lastApplied  uint64
+	waiters      map[uint64]chan applyResult
+	earlyResults map[uint64]applyResult
+
+	stopCh   chan struct{}
+	stopOnce sync.Once
+	wg       sync.WaitGroup
+}
+
+// NewServer creates a KV Server bound to node and its ApplyCh and starts its apply loop.
+func NewServer(node *raft.Node, applyCh <-chan raft.ApplyMsg) *Server {
+	s := &Server{
+		node:         node,
+		applyCh:      applyCh,
+		data:         make(map[string]string),
+		waiters:      make(map[uint64]chan applyResult),
+		earlyResults: make(map[uint64]applyResult),
+		stopCh:       make(chan struct{}),
+	}
+	s.wg.Add(1)
+	go s.applyLoop()
+	return s
+}
+
+// Node returns the underlying Raft Node.
+func (s *Server) Node() *raft.Node {
+	return s.node
+}
+
+// Stop halts the KV apply loop cleanly. Callers are responsible for stopping the
+// underlying Raft node as well (or calling Stop after node.Stop).
+func (s *Server) Stop() {
+	s.stopOnce.Do(func() {
+		close(s.stopCh)
+	})
+	s.wg.Wait()
+}
+
+// Handle executes a linearizable Get, Put, or Delete request through Raft consensus.
+func (s *Server) Handle(ctx context.Context, req ClientRequest) ClientReply {
+	select {
+	case <-s.stopCh:
+		return ClientReply{Err: ErrStopped}
+	default:
+	}
+
+	cmd := Command{
+		Op:       req.Op,
+		Key:      req.Key,
+		Value:    req.Value,
+		ClientID: req.ClientID,
+		SeqNum:   req.SeqNum,
+	}
+	encoded := EncodeCommand(cmd)
+
+	index, term, err := s.node.Propose(encoded)
+	if err != nil {
+		return ClientReply{
+			Err:        ErrNotLeader,
+			LeaderHint: s.node.LeaderID(),
+		}
+	}
+
+	s.mu.Lock()
+	if early, ok := s.earlyResults[index]; ok {
+		delete(s.earlyResults, index)
+		s.mu.Unlock()
+		if early.term != term {
+			return ClientReply{Err: ErrWrongTerm, LeaderHint: s.node.LeaderID()}
+		}
+		return early.reply
+	}
+	ch := make(chan applyResult, 1)
+	s.waiters[index] = ch
+	s.mu.Unlock()
+
+	defer func() {
+		s.mu.Lock()
+		if s.waiters[index] == ch {
+			delete(s.waiters, index)
+		}
+		s.mu.Unlock()
+	}()
+
+	ticker := time.NewTicker(30 * time.Millisecond)
+	defer ticker.Stop()
+
+	for {
+		select {
+		case res := <-ch:
+			if res.term != term {
+				return ClientReply{
+					Err:        ErrWrongTerm,
+					LeaderHint: s.node.LeaderID(),
+				}
+			}
+			return res.reply
+		case <-ctx.Done():
+			return ClientReply{
+				Err:        ErrTimeout,
+				LeaderHint: s.node.LeaderID(),
+			}
+		case <-s.stopCh:
+			return ClientReply{Err: ErrStopped}
+		case <-ticker.C:
+			curTerm, isLeader := s.node.State()
+			if !isLeader || curTerm != term {
+				return ClientReply{
+					Err:        ErrNotLeader,
+					LeaderHint: s.node.LeaderID(),
+				}
+			}
+		}
+	}
+}
+
+func (s *Server) applyLoop() {
+	defer s.wg.Done()
+
+	for {
+		select {
+		case <-s.stopCh:
+			return
+		case msg, ok := <-s.applyCh:
+			if !ok {
+				return
+			}
+			if !msg.CommandValid {
+				continue
+			}
+
+			cmd, err := DecodeCommand(msg.Command)
+			if err != nil {
+				continue
+			}
+
+			s.mu.Lock()
+			if msg.CommandIndex <= s.lastApplied {
+				s.mu.Unlock()
+				continue
+			}
+
+			reply := s.applyCommandLocked(cmd)
+			s.lastApplied = msg.CommandIndex
+
+			res := applyResult{
+				term:  msg.CommandTerm,
+				reply: reply,
+			}
+			if ch, ok := s.waiters[msg.CommandIndex]; ok {
+				delete(s.waiters, msg.CommandIndex)
+				ch <- res
+			} else {
+				s.earlyResults[msg.CommandIndex] = res
+				if len(s.earlyResults) > 128 {
+					for k := range s.earlyResults {
+						if k+64 < msg.CommandIndex {
+							delete(s.earlyResults, k)
+						}
+					}
+				}
+			}
+			s.mu.Unlock()
+		}
+	}
+}
+
+func (s *Server) applyCommandLocked(cmd Command) ClientReply {
+	switch cmd.Op {
+	case OpGet:
+		val, found := s.data[cmd.Key]
+		return ClientReply{
+			Err:   OK,
+			Value: val,
+			Found: found,
+		}
+	case OpPut:
+		s.data[cmd.Key] = cmd.Value
+		return ClientReply{Err: OK}
+	case OpDelete:
+		delete(s.data, cmd.Key)
+		return ClientReply{Err: OK}
+	default:
+		return ClientReply{Err: OK}
+	}
+}
