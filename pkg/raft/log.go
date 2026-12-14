@@ -153,3 +153,26 @@ func (l *raftLog) cloneAll() []LogEntry {
 	}
 	return out
 }
+
+// compactTo discards all log entries up through index and updates sentinel entries[0]
+// to (index, term). If an entry at index already exists with matching term, its suffix
+// is preserved; otherwise the entire log is replaced by the new sentinel.
+func (l *raftLog) compactTo(index, term uint64) {
+	if index <= l.baseIndex() {
+		return
+	}
+	if idx, ok := l.sliceIndex(index); ok && l.entries[idx].Term == term {
+		suffix := l.entries[idx+1:]
+		next := make([]LogEntry, 1, 1+len(suffix))
+		next[0] = LogEntry{Index: index, Term: term}
+		next = append(next, suffix...)
+		l.entries = next
+		return
+	}
+	l.entries = []LogEntry{{Index: index, Term: term}}
+}
+
+// entryCount returns the number of non-sentinel log entries currently in memory.
+func (l *raftLog) entryCount() int {
+	return len(l.entries) - 1
+}

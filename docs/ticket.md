@@ -33,7 +33,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-10** | `[x]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
 | **RAFT-11** | `[x]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
 | **RAFT-12** | `[x]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
-| **RAFT-13** | `[ ]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
+| **RAFT-13** | `[x]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
 | **RAFT-14** | `[ ]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
 | **RAFT-15** | `[ ]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
 | **RAFT-16** | `[ ]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
@@ -199,11 +199,11 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P2 | **Area:** `SNAP` | **PRD Refs:** `FR-18`, `FR-20`, §8.3 | **Depends On:** `RAFT-12`
 - **Files:** `pkg/raft/log.go`, `pkg/raft/snapshot.go`, `pkg/storage/disk.go`, `pkg/kv/snapshot.go`, `pkg/kv/snapshot_test.go`
 - **Tasks:**
-  - [ ] Enforce sentinel entry `log[0]` carrying `(lastIncludedIndex, lastIncludedTerm)` and centralize all logical-to-slice index helpers (`sliceIndex`, `entryAt`, `lastIndex`, `lastTerm`).
-  - [ ] Implement `DiskStorage.SaveSnapshot` / `LoadSnapshot` (`RKVS` magic, atomic `fsync` + `rename`, CRC32C) and WAL compaction/reset after snapshot commit.
-  - [ ] Serialize KV map + client dedup table in `pkg/kv/snapshot.go` and trigger `raft.Snapshot(index, data)` when log entries or WAL bytes exceed configurable threshold.
-  - [ ] On node restart, load snapshot into KV state machine first, then replay post-snapshot WAL entries.
-  - [ ] Write unit + crash/restart tests verifying log truncation, dedup-table preservation across snapshots, and exact KV recovery.
+  - [x] Enforce sentinel entry `log[0]` carrying `(lastIncludedIndex, lastIncludedTerm)` and centralize all logical-to-slice index helpers (`sliceIndex`, `entryAt`, `lastIndex`, `lastTerm`).
+  - [x] Implement `DiskStorage.SaveSnapshot` / `LoadSnapshot` (`RKVS` magic, atomic `fsync` + `rename`, CRC32C) and WAL compaction/reset after snapshot commit.
+  - [x] Serialize KV map + client dedup table in `pkg/kv/snapshot.go` and trigger `raft.Snapshot(index, data)` when log entries or WAL bytes exceed configurable threshold.
+  - [x] On node restart, load snapshot into KV state machine first, then replay post-snapshot WAL entries.
+  - [x] Write unit + crash/restart tests verifying log truncation, dedup-table preservation across snapshots, and exact KV recovery.
 - **Acceptance Criteria:**
   - Log size stays bounded under sustained writes; nodes restarted after compaction recover identical KV and dedup state with zero errors under `-race`.
 

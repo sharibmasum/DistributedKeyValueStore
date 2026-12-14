@@ -20,16 +20,25 @@ type dedupEntry struct {
 	Reply  ClientReply
 }
 
+// ServerOptions configures optional KV server behavior such as automatic snapshotting.
+type ServerOptions struct {
+	// SnapshotThreshold triggers log compaction whenever the number of entries
+	// applied since the last snapshot reaches or exceeds this value. 0 disables auto-snapshotting.
+	SnapshotThreshold int
+}
+
 // Server wraps a Raft Node with a linearizable in-memory key-value state machine.
 type Server struct {
-	mu           sync.Mutex
-	node         *raft.Node
-	applyCh      <-chan raft.ApplyMsg
-	data         map[string]string
-	dedup        map[uint64]dedupEntry
-	lastApplied  uint64
-	waiters      map[uint64]chan applyResult
-	earlyResults map[uint64]applyResult
+	mu                sync.Mutex
+	node              *raft.Node
+	applyCh           <-chan raft.ApplyMsg
+	data              map[string]string
+	dedup             map[uint64]dedupEntry
+	lastApplied       uint64
+	lastSnapshotIndex uint64
+	snapshotThreshold int
+	waiters           map[uint64]chan applyResult
+	earlyResults      map[uint64]applyResult
 
 	stopCh   chan struct{}
 	stopOnce sync.Once
@@ -38,14 +47,20 @@ type Server struct {
 
 // NewServer creates a KV Server bound to node and its ApplyCh and starts its apply loop.
 func NewServer(node *raft.Node, applyCh <-chan raft.ApplyMsg) *Server {
+	return NewServerWithOptions(node, applyCh, ServerOptions{})
+}
+
+// NewServerWithOptions creates a KV Server with explicit snapshot configuration.
+func NewServerWithOptions(node *raft.Node, applyCh <-chan raft.ApplyMsg, opts ServerOptions) *Server {
 	s := &Server{
-		node:         node,
-		applyCh:      applyCh,
-		data:         make(map[string]string),
-		dedup:        make(map[uint64]dedupEntry),
-		waiters:      make(map[uint64]chan applyResult),
-		earlyResults: make(map[uint64]applyResult),
-		stopCh:       make(chan struct{}),
+		node:              node,
+		applyCh:           applyCh,
+		data:              make(map[string]string),
+		dedup:             make(map[uint64]dedupEntry),
+		snapshotThreshold: opts.SnapshotThreshold,
+		waiters:           make(map[uint64]chan applyResult),
+		earlyResults:      make(map[uint64]applyResult),
+		stopCh:            make(chan struct{}),
 	}
 	s.wg.Add(1)
 	go s.applyLoop()
@@ -155,6 +170,21 @@ func (s *Server) applyLoop() {
 			if !ok {
 				return
 			}
+			if msg.SnapshotValid {
+				data, dedup, err := DecodeSnapshot(msg.Snapshot)
+				if err != nil {
+					continue
+				}
+				s.mu.Lock()
+				if msg.SnapshotIndex > s.lastApplied {
+					s.data = data
+					s.dedup = dedup
+					s.lastApplied = msg.SnapshotIndex
+					s.lastSnapshotIndex = msg.SnapshotIndex
+				}
+				s.mu.Unlock()
+				continue
+			}
 			if !msg.CommandValid {
 				continue
 			}
@@ -163,6 +193,12 @@ func (s *Server) applyLoop() {
 			if err != nil {
 				continue
 			}
+
+			var (
+				needSnap  bool
+				snapIndex uint64
+				snapBytes []byte
+			)
 
 			s.mu.Lock()
 			if msg.CommandIndex <= s.lastApplied {
@@ -190,7 +226,19 @@ func (s *Server) applyLoop() {
 					}
 				}
 			}
+
+			if s.snapshotThreshold > 0 && int(s.lastApplied-s.lastSnapshotIndex) >= s.snapshotThreshold {
+				needSnap = true
+				snapIndex = s.lastApplied
+				snapBytes = EncodeSnapshot(s.data, s.dedup)
+				s.lastSnapshotIndex = snapIndex
+			}
 			s.mu.Unlock()
+
+			// Persist snapshot outside s.mu to avoid holding locks across disk I/O.
+			if needSnap {
+				_ = s.node.Snapshot(snapIndex, snapBytes)
+			}
 		}
 	}
 }
