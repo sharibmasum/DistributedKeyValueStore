@@ -28,7 +28,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-05** | `[x]` | Leader Election, Heartbeats & Re-Election Tests | M1 | P0 | RAFT | FR-01, FR-02, FR-04 | RAFT-04 |
 | **RAFT-06** | `[x]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
 | **RAFT-07** | `[x]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
-| **RAFT-08** | `[ ]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
+| **RAFT-08** | `[x]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
 | **RAFT-09** | `[ ]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
 | **RAFT-10** | `[ ]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
 | **RAFT-11** | `[ ]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
@@ -141,10 +141,10 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P1 | **Area:** `STORE` | **PRD Refs:** `FR-11`, `FR-12`, `FR-13`, §8.3 | **Depends On:** `RAFT-03`
 - **Files:** `pkg/storage/disk.go`, `pkg/storage/wal.go`, `pkg/storage/disk_test.go`
 - **Tasks:**
-  - [ ] Implement `DiskStorage` matching §8.3 binary layout (`meta.bin` with `RKVM` magic + atomic temp-file/`fsync`/`rename`/dir-`fsync`; `wal.bin` with `RKVL` magic + length-prefixed CRC32C records).
-  - [ ] Support explicit `SyncWrites bool` config (default `true` for durability; `false` allowed only for explicit benchmark ablation).
-  - [ ] Implement recovery logic: verify header magic/version, replay valid records, cleanly truncate partial/corrupt tail records (simulating power-loss torn write), and fail closed on mid-file corruption.
-  - [ ] Write unit tests simulating torn WAL tails, leftover `.tmp` files, corrupted CRC bytes, and log truncation + re-append cycles.
+  - [x] Implement `DiskStorage` matching §8.3 binary layout (`meta.bin` with `RKVM` magic + atomic temp-file/`fsync`/`rename`/dir-`fsync`; `wal.bin` with `RKVL` magic + length-prefixed CRC32C records).
+  - [x] Support explicit `SyncWrites bool` config (default `true` for durability; `false` allowed only for explicit benchmark ablation).
+  - [x] Implement recovery logic: verify header magic/version, replay valid records, cleanly truncate partial/corrupt tail records (simulating power-loss torn write), and fail closed on mid-file corruption.
+  - [x] Write unit tests simulating torn WAL tails, leftover `.tmp` files, corrupted CRC bytes, and log truncation + re-append cycles.
 - **Acceptance Criteria:**
   - `go test -race ./pkg/storage/...` passes all durability, torn-tail, and corruption-rejection tests.
 
