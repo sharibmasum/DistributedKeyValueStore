@@ -312,7 +312,7 @@ func (n *Node) applyLoop() {
 						break
 					}
 					batch = append(batch, ApplyMsg{
-						CommandValid: true,
+						CommandValid: !entry.NoOp,
 						Command:      append([]byte(nil), entry.Command...),
 						CommandIndex: entry.Index,
 						CommandTerm:  entry.Term,
@@ -325,7 +325,7 @@ func (n *Node) applyLoop() {
 					break
 				}
 				for _, msg := range batch {
-					if applyCh != nil {
+					if msg.CommandValid && applyCh != nil {
 						select {
 						case applyCh <- msg:
 						case <-n.stopCh:

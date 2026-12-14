@@ -39,6 +39,7 @@ func cloneEntries(src []raft.LogEntry) []raft.LogEntry {
 			Index:   e.Index,
 			Term:    e.Term,
 			Command: cloneBytes(e.Command),
+			NoOp:    e.NoOp,
 		}
 	}
 	return dst

@@ -35,6 +35,7 @@ func cloneEntry(e LogEntry) LogEntry {
 		Index:   e.Index,
 		Term:    e.Term,
 		Command: cmd,
+		NoOp:    e.NoOp,
 	}
 }
 

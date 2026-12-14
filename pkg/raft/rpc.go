@@ -6,6 +6,7 @@ type LogEntry struct {
 	Index   uint64
 	Term    uint64
 	Command []byte
+	NoOp    bool // Raft §8 leader start-of-term barrier entry (never sent to ApplyCh)
 }
 
 // RequestVoteArgs carries the parameters for the RequestVote RPC (Raft §5.2, §5.4.1).
