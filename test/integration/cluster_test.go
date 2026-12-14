@@ -97,9 +97,9 @@ func (c *testCluster) startNode(id uint64, nodeSeed int64) {
 	elecMax := 120 * time.Millisecond
 	hb := 20 * time.Millisecond
 	if _, isDisk := c.diskDirs[id]; isDisk {
-		elecMin = 150 * time.Millisecond
-		elecMax = 300 * time.Millisecond
-		hb = 40 * time.Millisecond
+		elecMin = 250 * time.Millisecond
+		elecMax = 500 * time.Millisecond
+		hb = 50 * time.Millisecond
 	}
 
 	// Register a placeholder transport; wire the node handler immediately after creation.

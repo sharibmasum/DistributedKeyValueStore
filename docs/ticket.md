@@ -32,7 +32,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-09** | `[x]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
 | **RAFT-10** | `[x]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
 | **RAFT-11** | `[x]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
-| **RAFT-12** | `[ ]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
+| **RAFT-12** | `[x]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
 | **RAFT-13** | `[ ]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
 | **RAFT-14** | `[ ]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
 | **RAFT-15** | `[ ]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
@@ -183,9 +183,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P1 | **Area:** `KV` | **PRD Refs:** `FR-16`, `FR-17` | **Depends On:** `RAFT-11`
 - **Files:** `pkg/client/client.go`, `pkg/client/client_test.go`, `docs/design.md`
 - **Tasks:**
-  - [ ] Implement `client.Client` with unique `ClientID`, atomic monotonic `SeqNum`, `leaderHint` caching, `Get`/`Put`/`Delete` methods taking `context.Context`, and jittered retry backoff on `ErrNotLeader` / RPC timeout.
-  - [ ] Add optional operation hook callback (`OnOpStart`, `OnOpEnd`) for the P2 linearizability recorder and benchmark latency tracker.
-  - [ ] Update `docs/design.md` with P1 persistence, KV apply loop, and deduplication design.
+  - [x] Implement `client.Client` with unique `ClientID`, atomic monotonic `SeqNum`, `leaderHint` caching, `Get`/`Put`/`Delete` methods taking `context.Context`, and jittered retry backoff on `ErrNotLeader` / RPC timeout.
+  - [x] Add optional operation hook callback (`OnOpStart`, `OnOpEnd`) for the P2 linearizability recorder and benchmark latency tracker.
+  - [x] Update `docs/design.md` with P1 persistence, KV apply loop, and deduplication design.
 - **Acceptance Criteria:**
   - Client seamlessly completes `Put`/`Get`/`Delete` workloads through leader crashes and partitions without caller intervention.
 
