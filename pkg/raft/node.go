@@ -75,13 +75,15 @@ type Node struct {
 	rng   *rand.Rand
 
 	// Persisted state (always saved to Storage before replying to dependent RPCs).
-	currentTerm uint64
-	votedFor    uint64
-	log         *raftLog
+	currentTerm  uint64
+	votedFor     uint64
+	log          *raftLog
+	snapshotData []byte
 
 	// Volatile state on all servers.
 	commitIndex uint64
 	lastApplied uint64
+	pendingSnap *Snapshot
 	role        Role
 	leaderID    uint64
 
@@ -137,6 +139,19 @@ func NewNode(cfg Config) (*Node, error) {
 	s2 := uint64(cfg.Seed)*0xbf58476d1ce4e5b9 + cfg.ID
 	ctx, cancel := context.WithCancel(context.Background())
 
+	var pendingSnap *Snapshot
+	lastApplied := snap.LastIncludedIndex
+	if snap.LastIncludedIndex > 0 {
+		sCopy := Snapshot{
+			LastIncludedIndex: snap.LastIncludedIndex,
+			LastIncludedTerm:  snap.LastIncludedTerm,
+			Data:              append([]byte(nil), snap.Data...),
+		}
+		pendingSnap = &sCopy
+		// Deliver persisted snapshot to the state machine before applying post-snapshot entries.
+		lastApplied = 0
+	}
+
 	n := &Node{
 		cfg:             cfg,
 		peers:           peers,
@@ -144,8 +159,10 @@ func NewNode(cfg Config) (*Node, error) {
 		currentTerm:     meta.CurrentTerm,
 		votedFor:        meta.VotedFor,
 		log:             newRaftLog(snap.LastIncludedIndex, snap.LastIncludedTerm, logs),
+		snapshotData:    append([]byte(nil), snap.Data...),
 		commitIndex:     snap.LastIncludedIndex,
-		lastApplied:     snap.LastIncludedIndex,
+		lastApplied:     lastApplied,
+		pendingSnap:     pendingSnap,
 		role:            Follower,
 		ctx:             ctx,
 		cancel:          cancel,
@@ -252,7 +269,12 @@ func (n *Node) Start() {
 		return
 	}
 	n.started = true
+	hasPending := n.pendingSnap != nil
 	n.mu.Unlock()
+
+	if hasPending {
+		n.notifyApply()
+	}
 
 	n.wg.Add(3)
 	go n.electionLoop()
@@ -299,6 +321,31 @@ func (n *Node) applyLoop() {
 		case <-n.applyNotifyCh:
 			for {
 				n.mu.Lock()
+				if n.pendingSnap != nil {
+					snap := *n.pendingSnap
+					n.pendingSnap = nil
+					applyCh := n.cfg.ApplyCh
+					n.mu.Unlock()
+
+					if applyCh != nil {
+						select {
+						case applyCh <- ApplyMsg{
+							SnapshotValid: true,
+							Snapshot:      append([]byte(nil), snap.Data...),
+							SnapshotIndex: snap.LastIncludedIndex,
+							SnapshotTerm:  snap.LastIncludedTerm,
+						}:
+						case <-n.stopCh:
+							return
+						}
+					}
+					n.mu.Lock()
+					if snap.LastIncludedIndex > n.lastApplied {
+						n.lastApplied = snap.LastIncludedIndex
+					}
+					n.mu.Unlock()
+					continue
+				}
 				if n.lastApplied >= n.commitIndex {
 					n.mu.Unlock()
 					break
