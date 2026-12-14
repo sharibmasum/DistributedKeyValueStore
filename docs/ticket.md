@@ -35,7 +35,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-12** | `[x]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
 | **RAFT-13** | `[x]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
 | **RAFT-14** | `[x]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
-| **RAFT-15** | `[ ]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
+| **RAFT-15** | `[x]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
 | **RAFT-16** | `[ ]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
 | **RAFT-17** | `[ ]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
 | **RAFT-18** | `[ ]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
@@ -221,10 +221,10 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P2 | **Area:** `CHAOS` | **PRD Refs:** `FR-22`, `NFR-01`, `NFR-04` | **Depends On:** `RAFT-14`
 - **Files:** `test/chaos/harness.go`, `test/chaos/chaos_test.go`
 - **Tasks:**
-  - [ ] Build configurable chaos driver accepting `-seed=<int64>` and `-chaos-iters=<N>` (defaulting to a fast smoke count in CI and high count for soak runs).
-  - [ ] Implement randomized fault actions: kill leader, kill random follower, restart crashed node, symmetric partition, asymmetric link block, burst packet drops (10–30%), message delay/reordering, and full heal.
-  - [ ] Run continuous concurrent KV clients (`Get`/`Put`/`Delete`) alongside fault injection and run the 5-property Raft safety monitor continuously.
-  - [ ] Print exact reproduction command (`go test -race ./test/chaos -run ... -seed=<N>`) on any failure.
+  - [x] Build configurable chaos driver accepting `-seed=<int64>` and `-chaos-iters=<N>` (defaulting to a fast smoke count in CI and high count for soak runs).
+  - [x] Implement randomized fault actions: kill leader, kill random follower, restart crashed node, symmetric partition, asymmetric link block, burst packet drops (10–30%), message delay/reordering, and full heal.
+  - [x] Run continuous concurrent KV clients (`Get`/`Put`/`Delete`) alongside fault injection and run the 5-property Raft safety monitor continuously.
+  - [x] Print exact reproduction command (`go test -race ./test/chaos -run ... -seed=<N>`) on any failure.
 - **Acceptance Criteria:**
   - 100+ seeded chaos runs pass with zero safety violations, zero lost committed writes, and zero races.
 
