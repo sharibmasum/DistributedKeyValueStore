@@ -37,7 +37,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-14** | `[x]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
 | **RAFT-15** | `[x]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
 | **RAFT-16** | `[x]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
-| **RAFT-17** | `[ ]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
+| **RAFT-17** | `[x]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
 | **RAFT-18** | `[ ]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
 | **RAFT-19** | `[ ]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
 | **RAFT-20** | `[ ]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
@@ -243,9 +243,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P2 | **Area:** `BENCH` | **PRD Refs:** `FR-24`, `NFR-06`, §8.5, §9.3 | **Depends On:** `RAFT-14`
 - **Files:** `cmd/kvbench/main.go`, `bench/bench_test.go`, `bench/results/`
 - **Tasks:**
-  - [ ] Implement `cmd/kvbench` running controlled workloads on 3-node and 5-node clusters (`MemStorage` and `DiskStorage` with `fsync`) at configurable client counts (`1, 4, 16, 32`).
-  - [ ] Measure and export CSV matching §8.5 for all 5 required metrics: throughput (ops/s), p50/p99 latency (ms), leader failover time (ms), restart recovery time (ms), and log size with vs. without snapshots (MB).
-  - [ ] Record hardware, OS, Go version, and git SHA in CSV metadata header.
+  - [x] Implement `cmd/kvbench` running controlled workloads on 3-node and 5-node clusters (`MemStorage` and `DiskStorage` with `fsync`) at configurable client counts (`1, 4, 16, 32`).
+  - [x] Measure and export CSV matching §8.5 for all 5 required metrics: throughput (ops/s), p50/p99 latency (ms), leader failover time (ms), restart recovery time (ms), and log size with vs. without snapshots (MB).
+  - [x] Record hardware, OS, Go version, and git SHA in CSV metadata header.
 - **Acceptance Criteria:**
   - `make bench` runs cleanly and writes reproducible CSV output to `bench/results/`.
 

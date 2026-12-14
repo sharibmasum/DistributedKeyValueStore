@@ -1,0 +1,14 @@
+# date=2026-12-14T10:43:51Z
+# git_sha=871094a
+# go_version=go1.27.5
+# os_arch=darwin/arm64
+# cpus=8
+# value_bytes=256
+benchmark,nodes,clients,storage,ops_total,duration_sec,throughput_ops_s,p50_ms,p99_ms,failover_ms,recovery_ms,log_bytes_no_snap,log_bytes_with_snap
+throughput_3n_mem_16c,3,16,mem,282462,2.001,141149.7,0.098,0.342,0.00,0.00,0,0
+throughput_3n_disk_1c,3,1,disk-fsync,147,2.008,73.2,13.922,20.636,0.00,0.00,0,0
+throughput_3n_disk_16c,3,16,disk-fsync,322,2.087,154.3,99.939,121.721,0.00,0.00,0,0
+throughput_5n_disk_16c,5,16,disk-fsync,336,2.010,167.1,93.879,141.150,0.00,0.00,0,0
+leader_failover,3,1,disk-fsync,5,0.000,0.0,0.000,0.000,872.90,0.00,0,0
+restart_recovery,3,1,disk-fsync,200,0.000,0.0,0.000,0.000,0.00,42.95,0,0
+log_compaction,3,1,disk-fsync,500,0.000,0.0,0.000,0.000,0.00,0.00,157722,636
