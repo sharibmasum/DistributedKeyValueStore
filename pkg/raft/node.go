@@ -162,6 +162,13 @@ func (n *Node) ID() uint64 {
 	return n.cfg.ID
 }
 
+// SetTransport attaches or replaces the outbound Transport before Start is called.
+func (n *Node) SetTransport(t Transport) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.cfg.Transport = t
+}
+
 // State returns the node's current term and whether it believes it is leader.
 func (n *Node) State() (uint64, bool) {
 	n.mu.Lock()
