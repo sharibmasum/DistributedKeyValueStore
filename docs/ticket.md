@@ -30,7 +30,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-07** | `[x]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
 | **RAFT-08** | `[x]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
 | **RAFT-09** | `[x]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
-| **RAFT-10** | `[ ]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
+| **RAFT-10** | `[x]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
 | **RAFT-11** | `[ ]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
 | **RAFT-12** | `[ ]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
 | **RAFT-13** | `[ ]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
@@ -162,10 +162,10 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P1 | **Area:** `KV` | **PRD Refs:** `FR-14`, `FR-17`, §8.2 | **Depends On:** `RAFT-09`
 - **Files:** `pkg/kv/types.go`, `pkg/kv/codec.go`, `pkg/kv/server.go`, `pkg/kv/server_test.go`
 - **Tasks:**
-  - [ ] Implement compact binary encoder/decoder for `Command` (`OpGet`, `OpPut`, `OpDelete`, `Key`, `Value`, `ClientID`, `SeqNum`).
-  - [ ] Implement `kv.Server` wrapping `raft.Node`: submit commands via `Propose`, wait on per-index notification channels (or leadership loss / timeout), and apply committed entries in strict `lastApplied + 1` order.
-  - [ ] Serve `Get` through the Raft log by default (guaranteed linearizable; no stale reads from deposed leaders).
-  - [ ] Write unit and 3-node integration tests covering `Put`, `Get`, `Delete`, missing-key reads, and leader step-down during an in-flight proposal.
+  - [x] Implement compact binary encoder/decoder for `Command` (`OpGet`, `OpPut`, `OpDelete`, `Key`, `Value`, `ClientID`, `SeqNum`).
+  - [x] Implement `kv.Server` wrapping `raft.Node`: submit commands via `Propose`, wait on per-index notification channels (or leadership loss / timeout), and apply committed entries in strict `lastApplied + 1` order.
+  - [x] Serve `Get` through the Raft log by default (guaranteed linearizable; no stale reads from deposed leaders).
+  - [x] Write unit and 3-node integration tests covering `Put`, `Get`, `Delete`, missing-key reads, and leader step-down during an in-flight proposal.
 - **Acceptance Criteria:**
   - All KV state machine tests pass under `go test -race ./pkg/kv/...`.
 
