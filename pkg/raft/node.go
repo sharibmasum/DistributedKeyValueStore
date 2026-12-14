@@ -70,15 +70,18 @@ func (c *Config) normalize() error {
 type Node struct {
 	mu sync.Mutex
 
-	cfg   Config
-	peers []uint64 // peer IDs excluding self
-	rng   *rand.Rand
+	cfg            Config
+	initialMembers []uint64
+	members        map[uint64]struct{}
+	peers          []uint64 // active peer IDs excluding self
+	rng            *rand.Rand
 
 	// Persisted state (always saved to Storage before replying to dependent RPCs).
-	currentTerm  uint64
-	votedFor     uint64
-	log          *raftLog
-	snapshotData []byte
+	currentTerm        uint64
+	votedFor           uint64
+	log                *raftLog
+	snapshotData       []byte
+	pendingConfigIndex uint64
 
 	// Volatile state on all servers.
 	commitIndex  uint64
@@ -155,6 +158,7 @@ func NewNode(cfg Config) (*Node, error) {
 
 	n := &Node{
 		cfg:             cfg,
+		initialMembers:  append([]uint64(nil), cfg.Peers...),
 		peers:           peers,
 		rng:             rand.New(rand.NewPCG(s1, s2)),
 		currentTerm:     meta.CurrentTerm,
@@ -172,6 +176,7 @@ func NewNode(cfg Config) (*Node, error) {
 		applyNotifyCh:   make(chan struct{}, 1),
 		stopCh:          make(chan struct{}),
 	}
+	n.recomputeMembersLocked()
 	return n, nil
 }
 
@@ -225,9 +230,9 @@ func (n *Node) DebugSnapshot() NodeSnapshot {
 	}
 }
 
-// quorumSize returns the strict majority count for the cluster.
+// quorumSize returns the strict majority count for the active cluster configuration.
 func (n *Node) quorumSize() int {
-	return len(n.cfg.Peers)/2 + 1
+	return len(n.members)/2 + 1
 }
 
 // nextElectionTimeoutLocked picks a randomized election timeout using the node's local PRNG.
@@ -360,7 +365,7 @@ func (n *Node) applyLoop() {
 						break
 					}
 					batch = append(batch, ApplyMsg{
-						CommandValid: !entry.NoOp,
+						CommandValid: !entry.NoOp && entry.ConfigOp == ConfigNone,
 						Command:      append([]byte(nil), entry.Command...),
 						CommandIndex: entry.Index,
 						CommandTerm:  entry.Term,

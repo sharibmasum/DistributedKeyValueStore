@@ -18,10 +18,12 @@ func cloneLogEntries(src []raft.LogEntry) []raft.LogEntry {
 	dst := make([]raft.LogEntry, len(src))
 	for i, e := range src {
 		dst[i] = raft.LogEntry{
-			Index:   e.Index,
-			Term:    e.Term,
-			Command: cloneBytes(e.Command),
-			NoOp:    e.NoOp,
+			Index:      e.Index,
+			Term:       e.Term,
+			Command:    cloneBytes(e.Command),
+			NoOp:       e.NoOp,
+			ConfigOp:   e.ConfigOp,
+			ConfigPeer: e.ConfigPeer,
 		}
 	}
 	return dst

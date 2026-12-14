@@ -51,6 +51,7 @@ func (n *Node) HandleAppendEntries(_ context.Context, args AppendEntriesArgs) Ap
 	}
 
 	// Scan incoming entries: truncate only on an actual term conflict, then append new entries.
+	logModified := false
 	for i, e := range entries {
 		if e.Index <= n.log.baseIndex() {
 			continue
@@ -62,6 +63,7 @@ func (n *Node) HandleAppendEntries(_ context.Context, args AppendEntriesArgs) Ap
 				toAppend := entries[i:]
 				n.log.append(toAppend...)
 				n.persistAppendLocked(toAppend)
+				logModified = true
 				break
 			}
 			continue
@@ -69,7 +71,11 @@ func (n *Node) HandleAppendEntries(_ context.Context, args AppendEntriesArgs) Ap
 		toAppend := entries[i:]
 		n.log.append(toAppend...)
 		n.persistAppendLocked(toAppend)
+		logModified = true
 		break
+	}
+	if logModified {
+		n.recomputeMembersLocked()
 	}
 
 	// Advance commitIndex up to min(LeaderCommit, index of last new entry).
@@ -229,7 +235,10 @@ func (n *Node) advanceCommitIndexLocked() {
 		if !ok || term != n.currentTerm {
 			continue
 		}
-		replicated := 1 // leader itself
+		replicated := 0
+		if n.isMemberLocked(n.cfg.ID) {
+			replicated = 1
+		}
 		for _, p := range n.peers {
 			if n.matchIndex[p] >= idx {
 				replicated++
@@ -238,6 +247,10 @@ func (n *Node) advanceCommitIndexLocked() {
 		if replicated >= quorum {
 			n.commitIndex = idx
 			n.notifyApply()
+			// If this leader just committed its own removal, step down cleanly.
+			if n.commitIndex >= n.pendingConfigIndex && !n.isMemberLocked(n.cfg.ID) {
+				n.stepDownLocked(n.currentTerm)
+			}
 			return
 		}
 	}

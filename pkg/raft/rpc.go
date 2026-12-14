@@ -1,12 +1,23 @@
 package raft
 
+// ConfigChangeType identifies a Raft §6 single-server membership change log entry.
+type ConfigChangeType uint8
+
+const (
+	ConfigNone ConfigChangeType = iota
+	ConfigAddServer
+	ConfigRemoveServer
+)
+
 // LogEntry represents a single entry in the Raft replicated log.
 // log[0] is always a sentinel entry carrying (LastIncludedIndex, LastIncludedTerm).
 type LogEntry struct {
-	Index   uint64
-	Term    uint64
-	Command []byte
-	NoOp    bool // Raft §8 leader start-of-term barrier entry (never sent to ApplyCh)
+	Index      uint64
+	Term       uint64
+	Command    []byte
+	NoOp       bool             // Raft §8 leader start-of-term barrier entry (never sent to ApplyCh)
+	ConfigOp   ConfigChangeType // Raft §6 single-server membership change (never sent to ApplyCh)
+	ConfigPeer uint64           // target peer ID when ConfigOp != ConfigNone
 }
 
 // RequestVoteArgs carries the parameters for the RequestVote RPC (Raft §5.2, §5.4.1).

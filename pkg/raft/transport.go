@@ -7,9 +7,10 @@ import (
 
 // Common transport and Raft errors.
 var (
-	ErrPeerUnreachable = errors.New("raft: peer unreachable")
-	ErrNodeStopped     = errors.New("raft: node stopped")
-	ErrNotLeader       = errors.New("raft: node is not leader")
+	ErrPeerUnreachable     = errors.New("raft: peer unreachable")
+	ErrNodeStopped         = errors.New("raft: node stopped")
+	ErrNotLeader           = errors.New("raft: node is not leader")
+	ErrConfigChangePending = errors.New("raft: previous configuration change not yet committed")
 )
 
 // Transport abstracts outbound RPC delivery from a Raft node to its peers.
