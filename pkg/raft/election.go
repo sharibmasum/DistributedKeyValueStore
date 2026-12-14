@@ -1,6 +1,9 @@
 package raft
 
-import "context"
+import (
+	"context"
+	"sync/atomic"
+)
 
 // HandleRequestVote implements the RequestVote RPC receiver rules (Raft §5.2, §5.4.1).
 // Persists currentTerm and votedFor before returning VoteGranted == true.
@@ -31,4 +34,129 @@ func (n *Node) HandleRequestVote(_ context.Context, args RequestVoteArgs) Reques
 	}
 
 	return reply
+}
+
+// electionLoop runs the randomized election timer while the node is alive.
+func (n *Node) electionLoop() {
+	defer n.wg.Done()
+
+	n.mu.Lock()
+	timeout := n.nextElectionTimeoutLocked()
+	n.mu.Unlock()
+
+	timer := n.cfg.Clock.NewTimer(timeout)
+	defer timer.Stop()
+
+	for {
+		select {
+		case <-n.stopCh:
+			return
+		case <-n.electionResetCh:
+			n.mu.Lock()
+			next := n.nextElectionTimeoutLocked()
+			n.mu.Unlock()
+			if !timer.Stop() {
+				select {
+				case <-timer.C():
+				default:
+				}
+			}
+			timer.Reset(next)
+		case <-timer.C():
+			n.mu.Lock()
+			isLeader := n.role == Leader
+			next := n.nextElectionTimeoutLocked()
+			n.mu.Unlock()
+
+			timer.Reset(next)
+			if !isLeader {
+				n.startElection()
+			}
+		}
+	}
+}
+
+// startElection transitions to Candidate, persists the new term and self-vote,
+// and broadcasts RequestVote RPCs to all peers in parallel without holding n.mu.
+func (n *Node) startElection() {
+	n.mu.Lock()
+	if n.role == Leader {
+		n.mu.Unlock()
+		return
+	}
+	n.currentTerm++
+	n.role = Candidate
+	n.votedFor = n.cfg.ID
+	n.leaderID = 0
+	n.persistMetaLocked()
+
+	savedTerm := n.currentTerm
+	args := RequestVoteArgs{
+		Term:         savedTerm,
+		CandidateID:  n.cfg.ID,
+		LastLogIndex: n.log.lastIndex(),
+		LastLogTerm:  n.log.lastTerm(),
+	}
+	quorum := n.quorumSize()
+
+	// Single-node cluster wins immediately.
+	if quorum <= 1 {
+		n.becomeLeaderLocked()
+		n.mu.Unlock()
+		return
+	}
+	peers := append([]uint64(nil), n.peers...)
+	transport := n.cfg.Transport
+	n.mu.Unlock()
+
+	if transport == nil {
+		return
+	}
+
+	var votes int32 = 1 // self-vote
+	for _, peerID := range peers {
+		n.wg.Add(1)
+		go func(pid uint64) {
+			defer n.wg.Done()
+
+			rpcCtx, cancel := context.WithTimeout(n.ctx, n.cfg.ElectionTimeoutMin)
+			defer cancel()
+
+			reply, err := transport.SendRequestVote(rpcCtx, pid, args)
+			if err != nil {
+				return
+			}
+
+			n.mu.Lock()
+			defer n.mu.Unlock()
+
+			if reply.Term > n.currentTerm {
+				n.stepDownLocked(reply.Term)
+				n.resetElectionTimer()
+				return
+			}
+			if n.role != Candidate || n.currentTerm != savedTerm {
+				return
+			}
+			if reply.VoteGranted {
+				if int(atomic.AddInt32(&votes, 1)) == quorum {
+					n.becomeLeaderLocked()
+				}
+			}
+		}(peerID)
+	}
+}
+
+// becomeLeaderLocked initializes volatile leader state and triggers immediate heartbeats.
+func (n *Node) becomeLeaderLocked() {
+	n.role = Leader
+	n.leaderID = n.cfg.ID
+	nextIdx := n.log.lastIndex() + 1
+	n.nextIndex = make(map[uint64]uint64, len(n.peers))
+	n.matchIndex = make(map[uint64]uint64, len(n.peers))
+	for _, p := range n.peers {
+		n.nextIndex[p] = nextIdx
+		n.matchIndex[p] = 0
+	}
+	n.triggerReplication()
 }

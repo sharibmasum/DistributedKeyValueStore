@@ -90,6 +90,8 @@ type Node struct {
 	matchIndex map[uint64]uint64
 
 	// Lifecycle and signaling.
+	ctx             context.Context
+	cancel          context.CancelFunc
 	electionResetCh chan struct{}
 	replicateCh     chan struct{}
 	applyNotifyCh   chan struct{}
@@ -133,6 +135,7 @@ func NewNode(cfg Config) (*Node, error) {
 
 	s1 := uint64(cfg.Seed) ^ (cfg.ID * 0x9e3779b97f4a7c15)
 	s2 := uint64(cfg.Seed)*0xbf58476d1ce4e5b9 + cfg.ID
+	ctx, cancel := context.WithCancel(context.Background())
 
 	n := &Node{
 		cfg:             cfg,
@@ -144,6 +147,8 @@ func NewNode(cfg Config) (*Node, error) {
 		commitIndex:     snap.LastIncludedIndex,
 		lastApplied:     snap.LastIncludedIndex,
 		role:            Follower,
+		ctx:             ctx,
+		cancel:          cancel,
 		electionResetCh: make(chan struct{}, 1),
 		replicateCh:     make(chan struct{}, 1),
 		applyNotifyCh:   make(chan struct{}, 1),
@@ -155,6 +160,13 @@ func NewNode(cfg Config) (*Node, error) {
 // ID returns this node's cluster identifier.
 func (n *Node) ID() uint64 {
 	return n.cfg.ID
+}
+
+// SetTransport attaches or replaces the outbound Transport before Start is called.
+func (n *Node) SetTransport(t Transport) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.cfg.Transport = t
 }
 
 // State returns the node's current term and whether it believes it is leader.
@@ -199,6 +211,28 @@ func (n *Node) resetElectionTimer() {
 	case n.electionResetCh <- struct{}{}:
 	default:
 	}
+}
+
+func (n *Node) triggerReplication() {
+	select {
+	case n.replicateCh <- struct{}{}:
+	default:
+	}
+}
+
+// Start launches the background election and replication loops.
+func (n *Node) Start() {
+	n.mu.Lock()
+	if n.started {
+		n.mu.Unlock()
+		return
+	}
+	n.started = true
+	n.mu.Unlock()
+
+	n.wg.Add(2)
+	go n.electionLoop()
+	go n.heartbeatLoop()
 }
 
 func (n *Node) persistMetaLocked() {
@@ -261,6 +295,7 @@ func (n *Node) HandleInstallSnapshot(_ context.Context, args InstallSnapshotArgs
 // Stop shuts down background goroutines cleanly.
 func (n *Node) Stop() {
 	n.stopOnce.Do(func() {
+		n.cancel()
 		close(n.stopCh)
 	})
 	n.wg.Wait()

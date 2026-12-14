@@ -1,0 +1,231 @@
+package integration
+
+import (
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/sharibmasum/DistributedKeyValueStore/pkg/raft"
+	"github.com/sharibmasum/DistributedKeyValueStore/pkg/simnet"
+	"github.com/sharibmasum/DistributedKeyValueStore/pkg/storage"
+)
+
+type testCluster struct {
+	t      *testing.T
+	seed   int64
+	peers  []uint64
+	net    *simnet.Network
+	nodes  map[uint64]*raft.Node
+	stores map[uint64]*storage.MemStorage
+	alive  map[uint64]bool
+
+	mu          sync.Mutex
+	applied     map[uint64]map[uint64]raft.ApplyMsg
+	onApplyHook func(nodeID uint64, msg raft.ApplyMsg)
+
+	stopCh chan struct{}
+	wg     sync.WaitGroup
+}
+
+func newTestCluster(t *testing.T, count int, seed int64) *testCluster {
+	t.Helper()
+
+	peers := make([]uint64, count)
+	for i := 0; i < count; i++ {
+		peers[i] = uint64(i + 1)
+	}
+
+	c := &testCluster{
+		t:       t,
+		seed:    seed,
+		peers:   peers,
+		net:     simnet.New(seed),
+		nodes:   make(map[uint64]*raft.Node, count),
+		stores:  make(map[uint64]*storage.MemStorage, count),
+		alive:   make(map[uint64]bool, count),
+		applied: make(map[uint64]map[uint64]raft.ApplyMsg, count),
+		stopCh:  make(chan struct{}),
+	}
+
+	for _, id := range peers {
+		c.stores[id] = storage.NewMemStorage()
+		c.applied[id] = make(map[uint64]raft.ApplyMsg)
+		c.startNode(id, seed+int64(id)*1000)
+	}
+
+	t.Cleanup(c.shutdown)
+	return c
+}
+
+func (c *testCluster) startNode(id uint64, nodeSeed int64) {
+	c.t.Helper()
+
+	applyCh := make(chan raft.ApplyMsg, 256)
+	var node *raft.Node
+	var err error
+
+	// Register a placeholder transport; wire the node handler immediately after creation.
+	node, err = raft.NewNode(raft.Config{
+		ID:                 id,
+		Peers:              c.peers,
+		ElectionTimeoutMin: 60 * time.Millisecond,
+		ElectionTimeoutMax: 120 * time.Millisecond,
+		HeartbeatInterval:  20 * time.Millisecond,
+		Seed:               nodeSeed,
+		Storage:            c.stores[id],
+		ApplyCh:            applyCh,
+	})
+	if err != nil {
+		c.t.Fatalf("NewNode(%d) failed: %v", id, err)
+	}
+
+	tr := c.net.Register(id, node)
+	node.SetTransport(tr)
+
+	c.mu.Lock()
+	c.nodes[id] = node
+	c.alive[id] = true
+	c.mu.Unlock()
+
+	c.wg.Add(1)
+	go func(nid uint64, ch <-chan raft.ApplyMsg) {
+		defer c.wg.Done()
+		for {
+			select {
+			case <-c.stopCh:
+				return
+			case msg, ok := <-ch:
+				if !ok {
+					return
+				}
+				c.mu.Lock()
+				if msg.CommandValid {
+					c.applied[nid][msg.CommandIndex] = msg
+				}
+				hook := c.onApplyHook
+				c.mu.Unlock()
+				if hook != nil {
+					hook(nid, msg)
+				}
+			}
+		}
+	}(id, applyCh)
+
+	node.Start()
+}
+
+func (c *testCluster) shutdown() {
+	select {
+	case <-c.stopCh:
+		return
+	default:
+		close(c.stopCh)
+	}
+	c.mu.Lock()
+	nodes := make([]*raft.Node, 0, len(c.nodes))
+	for _, n := range c.nodes {
+		if n != nil {
+			nodes = append(nodes, n)
+		}
+	}
+	c.mu.Unlock()
+
+	for _, n := range nodes {
+		n.Stop()
+	}
+	c.wg.Wait()
+}
+
+func (c *testCluster) crash(id uint64) {
+	c.net.CrashNode(id)
+	c.mu.Lock()
+	node := c.nodes[id]
+	c.alive[id] = false
+	c.nodes[id] = nil
+	c.mu.Unlock()
+	if node != nil {
+		node.Stop()
+	}
+}
+
+func (c *testCluster) restart(id uint64, seedOffset int64) {
+	c.startNode(id, c.seed+int64(id)*1000+seedOffset)
+}
+
+func (c *testCluster) waitForLeader(timeout time.Duration) (uint64, uint64) {
+	c.t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		leadersByTerm := make(map[uint64][]uint64)
+		c.mu.Lock()
+		for id, n := range c.nodes {
+			if n == nil || !c.alive[id] {
+				continue
+			}
+			term, isLeader := n.State()
+			if isLeader {
+				leadersByTerm[term] = append(leadersByTerm[term], id)
+			}
+		}
+		c.mu.Unlock()
+
+		for term, ids := range leadersByTerm {
+			if len(ids) > 1 {
+				c.t.Fatalf("seed=%d: election safety violation: multiple leaders %v in term %d", c.seed, ids, term)
+			}
+		}
+		if len(leadersByTerm) == 1 {
+			for term, ids := range leadersByTerm {
+				return ids[0], term
+			}
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.t.Fatalf("seed=%d: timed out after %v waiting for single leader", c.seed, timeout)
+	return 0, 0
+}
+
+func (c *testCluster) waitForLeaderAmong(subset []uint64, timeout time.Duration) (uint64, uint64) {
+	c.t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		var foundID, foundTerm uint64
+		count := 0
+		c.mu.Lock()
+		for _, id := range subset {
+			n := c.nodes[id]
+			if n == nil || !c.alive[id] {
+				continue
+			}
+			term, isLeader := n.State()
+			if isLeader {
+				foundID = id
+				foundTerm = term
+				count++
+			}
+		}
+		c.mu.Unlock()
+		if count == 1 {
+			return foundID, foundTerm
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.t.Fatalf("seed=%d: timed out waiting for leader in subset %v", c.seed, subset)
+	return 0, 0
+}
+
+func (c *testCluster) assertNoLeaderAmong(subset []uint64, wait time.Duration) {
+	c.t.Helper()
+	time.Sleep(wait)
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, id := range subset {
+		n := c.nodes[id]
+		if n == nil || !c.alive[id] {
+			continue
+		}
+		if term, isLeader := n.State(); isLeader {
+			c.t.Fatalf("seed=%d: minority node %d unexpectedly became leader in term %d", c.seed, id, term)
+		}
+	}
+}
