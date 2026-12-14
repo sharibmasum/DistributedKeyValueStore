@@ -220,7 +220,14 @@ func (n *Node) triggerReplication() {
 	}
 }
 
-// Start launches the background election and replication loops.
+func (n *Node) notifyApply() {
+	select {
+	case n.applyNotifyCh <- struct{}{}:
+	default:
+	}
+}
+
+// Start launches the background election, replication, and apply loops.
 func (n *Node) Start() {
 	n.mu.Lock()
 	if n.started {
@@ -230,9 +237,93 @@ func (n *Node) Start() {
 	n.started = true
 	n.mu.Unlock()
 
-	n.wg.Add(2)
+	n.wg.Add(3)
 	go n.electionLoop()
 	go n.heartbeatLoop()
+	go n.applyLoop()
+}
+
+// Propose appends cmd to the leader's log and triggers immediate replication.
+// Returns (index, term, nil) on the leader or (0, currentTerm, ErrNotLeader) otherwise.
+func (n *Node) Propose(cmd []byte) (uint64, uint64, error) {
+	n.mu.Lock()
+	if n.role != Leader {
+		term := n.currentTerm
+		n.mu.Unlock()
+		return 0, term, ErrNotLeader
+	}
+
+	entry := LogEntry{
+		Index:   n.log.lastIndex() + 1,
+		Term:    n.currentTerm,
+		Command: append([]byte(nil), cmd...),
+	}
+	n.log.append(entry)
+	n.persistAppendLocked([]LogEntry{entry})
+
+	if n.quorumSize() <= 1 && entry.Index > n.commitIndex {
+		n.commitIndex = entry.Index
+		n.notifyApply()
+	}
+	n.triggerReplication()
+	n.mu.Unlock()
+	return entry.Index, entry.Term, nil
+}
+
+// applyLoop emits committed log entries to ApplyCh in strict ascending index order
+// without holding n.mu across channel sends.
+func (n *Node) applyLoop() {
+	defer n.wg.Done()
+
+	for {
+		select {
+		case <-n.stopCh:
+			return
+		case <-n.applyNotifyCh:
+			for {
+				n.mu.Lock()
+				if n.lastApplied >= n.commitIndex {
+					n.mu.Unlock()
+					break
+				}
+				start := n.lastApplied + 1
+				end := n.commitIndex
+				batch := make([]ApplyMsg, 0, end-start+1)
+				for idx := start; idx <= end; idx++ {
+					entry, ok := n.log.entryAt(idx)
+					if !ok {
+						break
+					}
+					batch = append(batch, ApplyMsg{
+						CommandValid: true,
+						Command:      append([]byte(nil), entry.Command...),
+						CommandIndex: entry.Index,
+						CommandTerm:  entry.Term,
+					})
+				}
+				applyCh := n.cfg.ApplyCh
+				n.mu.Unlock()
+
+				if len(batch) == 0 {
+					break
+				}
+				for _, msg := range batch {
+					if applyCh != nil {
+						select {
+						case applyCh <- msg:
+						case <-n.stopCh:
+							return
+						}
+					}
+					n.mu.Lock()
+					if msg.CommandIndex > n.lastApplied {
+						n.lastApplied = msg.CommandIndex
+					}
+					n.mu.Unlock()
+				}
+			}
+		}
+	}
 }
 
 func (n *Node) persistMetaLocked() {
@@ -244,6 +335,24 @@ func (n *Node) persistMetaLocked() {
 		VotedFor:    n.votedFor,
 	}); err != nil {
 		panic(fmt.Sprintf("raft: node %d failed to persist meta: %v", n.cfg.ID, err))
+	}
+}
+
+func (n *Node) persistAppendLocked(entries []LogEntry) {
+	if n.cfg.Storage == nil || len(entries) == 0 {
+		return
+	}
+	if err := n.cfg.Storage.AppendLog(entries); err != nil {
+		panic(fmt.Sprintf("raft: node %d failed to persist log append: %v", n.cfg.ID, err))
+	}
+}
+
+func (n *Node) persistTruncateLocked(fromIndex uint64) {
+	if n.cfg.Storage == nil {
+		return
+	}
+	if err := n.cfg.Storage.TruncateLogFrom(fromIndex); err != nil {
+		panic(fmt.Sprintf("raft: node %d failed to persist log truncate: %v", n.cfg.ID, err))
 	}
 }
 
@@ -261,23 +370,6 @@ func (n *Node) stepDownLocked(newTerm uint64) {
 	if changed {
 		n.persistMetaLocked()
 	}
-}
-
-// HandleAppendEntries processes an inbound AppendEntries RPC.
-// Full log replication logic is added in RAFT-05/RAFT-06.
-func (n *Node) HandleAppendEntries(_ context.Context, args AppendEntriesArgs) AppendEntriesReply {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-
-	if args.Term < n.currentTerm {
-		return AppendEntriesReply{Term: n.currentTerm, Success: false}
-	}
-	if args.Term > n.currentTerm || n.role != Follower {
-		n.stepDownLocked(args.Term)
-	}
-	n.leaderID = args.LeaderID
-	n.resetElectionTimer()
-	return AppendEntriesReply{Term: n.currentTerm, Success: true}
 }
 
 // HandleInstallSnapshot processes an inbound InstallSnapshot RPC.

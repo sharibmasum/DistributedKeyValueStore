@@ -229,3 +229,40 @@ func (c *testCluster) assertNoLeaderAmong(subset []uint64, wait time.Duration) {
 		}
 	}
 }
+
+func (c *testCluster) node(id uint64) *raft.Node {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.nodes[id]
+}
+
+func (c *testCluster) waitForApplied(subset []uint64, index uint64, timeout time.Duration) map[uint64]raft.ApplyMsg {
+	c.t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		res := make(map[uint64]raft.ApplyMsg, len(subset))
+		c.mu.Lock()
+		allReady := true
+		for _, id := range subset {
+			msg, ok := c.applied[id][index]
+			if !ok {
+				allReady = false
+				break
+			}
+			res[id] = msg
+		}
+		c.mu.Unlock()
+		if allReady {
+			return res
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	c.t.Fatalf("seed=%d: timed out waiting for nodes %v to apply index %d", c.seed, subset, index)
+	return nil
+}
+
+func (c *testCluster) appliedCount(id uint64) int {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return len(c.applied[id])
+}
