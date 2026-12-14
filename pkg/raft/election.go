@@ -80,7 +80,7 @@ func (n *Node) electionLoop() {
 // and broadcasts RequestVote RPCs to all peers in parallel without holding n.mu.
 func (n *Node) startElection() {
 	n.mu.Lock()
-	if n.role == Leader {
+	if n.role == Leader || !n.isMemberLocked(n.cfg.ID) {
 		n.mu.Unlock()
 		return
 	}

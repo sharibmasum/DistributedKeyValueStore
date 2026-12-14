@@ -16,8 +16,10 @@ const (
 	walFormatVer    = uint16(1)
 	walRecAppend    = uint8(1)
 	walRecTruncate  = uint8(2)
-	walFlagNoOp     = uint8(1 << 0)
-	walRecordHeader = 4 // uint32 RecordLen
+	walFlagNoOp       = uint8(1 << 0)
+	walFlagConfigAdd  = uint8(1 << 1)
+	walFlagConfigRem  = uint8(1 << 2)
+	walRecordHeader   = 4 // uint32 RecordLen
 	walRecordCRC    = 4 // uint32 CRC32C
 )
 
@@ -29,16 +31,27 @@ var (
 
 func encodeAppendPayload(e raft.LogEntry) []byte {
 	// Index(8) + Term(8) + Flags(1) + CmdLen(4) + Command
-	buf := make([]byte, 8+8+1+4+len(e.Command))
-	binary.LittleEndian.PutUint64(buf[0:8], e.Index)
-	binary.LittleEndian.PutUint64(buf[8:16], e.Term)
+	cmd := e.Command
 	var flags uint8
 	if e.NoOp {
 		flags |= walFlagNoOp
 	}
+	if e.ConfigOp == raft.ConfigAddServer || e.ConfigOp == raft.ConfigRemoveServer {
+		if e.ConfigOp == raft.ConfigAddServer {
+			flags |= walFlagConfigAdd
+		} else {
+			flags |= walFlagConfigRem
+		}
+		var peerBuf [8]byte
+		binary.LittleEndian.PutUint64(peerBuf[:], e.ConfigPeer)
+		cmd = peerBuf[:]
+	}
+	buf := make([]byte, 8+8+1+4+len(cmd))
+	binary.LittleEndian.PutUint64(buf[0:8], e.Index)
+	binary.LittleEndian.PutUint64(buf[8:16], e.Term)
 	buf[16] = flags
-	binary.LittleEndian.PutUint32(buf[17:21], uint32(len(e.Command)))
-	copy(buf[21:], e.Command)
+	binary.LittleEndian.PutUint32(buf[17:21], uint32(len(cmd)))
+	copy(buf[21:], cmd)
 	return buf
 }
 
@@ -53,16 +66,32 @@ func decodeAppendPayload(payload []byte) (raft.LogEntry, error) {
 	if int(cmdLen) != len(payload)-21 {
 		return raft.LogEntry{}, fmt.Errorf("%w: append command length mismatch", ErrCorruptWAL)
 	}
-	var cmd []byte
-	if cmdLen > 0 {
+	var (
+		cmd        []byte
+		configOp   raft.ConfigChangeType
+		configPeer uint64
+	)
+	if (flags & walFlagConfigAdd) != 0 {
+		configOp = raft.ConfigAddServer
+	} else if (flags & walFlagConfigRem) != 0 {
+		configOp = raft.ConfigRemoveServer
+	}
+	if configOp != raft.ConfigNone {
+		if cmdLen != 8 {
+			return raft.LogEntry{}, fmt.Errorf("%w: config change payload length %d != 8", ErrCorruptWAL, cmdLen)
+		}
+		configPeer = binary.LittleEndian.Uint64(payload[21:29])
+	} else if cmdLen > 0 {
 		cmd = make([]byte, cmdLen)
 		copy(cmd, payload[21:])
 	}
 	return raft.LogEntry{
-		Index:   idx,
-		Term:    term,
-		Command: cmd,
-		NoOp:    (flags & walFlagNoOp) != 0,
+		Index:      idx,
+		Term:       term,
+		Command:    cmd,
+		NoOp:       (flags & walFlagNoOp) != 0,
+		ConfigOp:   configOp,
+		ConfigPeer: configPeer,
 	}, nil
 }
 

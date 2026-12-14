@@ -32,10 +32,12 @@ func cloneEntry(e LogEntry) LogEntry {
 		copy(cmd, e.Command)
 	}
 	return LogEntry{
-		Index:   e.Index,
-		Term:    e.Term,
-		Command: cmd,
-		NoOp:    e.NoOp,
+		Index:      e.Index,
+		Term:       e.Term,
+		Command:    cmd,
+		NoOp:       e.NoOp,
+		ConfigOp:   e.ConfigOp,
+		ConfigPeer: e.ConfigPeer,
 	}
 }
 
