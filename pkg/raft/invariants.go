@@ -94,7 +94,7 @@ func (sc *SafetyChecker) CheckCluster(snaps []NodeSnapshot) error {
 
 			key := leaderTermKey{term: s.Term, nodeID: s.ID}
 			if prevLog, ok := sc.leaderLogs[key]; ok {
-				if err := checkAppendOnly(s.ID, s.Term, prevLog, s.Log); err != nil {
+				if err := checkAppendOnly(s.ID, s.Term, s.LastIncludedIndex, prevLog, s.Log); err != nil {
 					return err
 				}
 			}
@@ -167,7 +167,7 @@ func (sc *SafetyChecker) CheckCluster(snaps []NodeSnapshot) error {
 	return nil
 }
 
-func checkAppendOnly(nodeID, term uint64, prev, curr []LogEntry) error {
+func checkAppendOnly(nodeID, term, lastIncludedIndex uint64, prev, curr []LogEntry) error {
 	if len(prev) == 0 {
 		return nil
 	}
@@ -176,6 +176,9 @@ func checkAppendOnly(nodeID, term uint64, prev, curr []LogEntry) error {
 		currByIdx[e.Index] = e
 	}
 	for _, pe := range prev {
+		if pe.Index <= lastIncludedIndex {
+			continue // compacted into a committed snapshot
+		}
 		ce, ok := currByIdx[pe.Index]
 		if !ok {
 			return fmt.Errorf("leader append-only violation: leader %d (term %d) deleted log index %d", nodeID, term, pe.Index)
