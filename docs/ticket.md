@@ -26,7 +26,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-03** | `[x]` | `Storage` Interface & Crash-Simulatable `MemStorage` | M0 | P0 | STORE | FR-11, §7.2 | RAFT-01 |
 | **RAFT-04** | `[x]` | Raft Node Skeleton, Follower/Candidate States & `RequestVote` | M1 | P0 | RAFT | FR-01, FR-02, FR-03, FR-05 | RAFT-02, RAFT-03 |
 | **RAFT-05** | `[x]` | Leader Election, Heartbeats & Re-Election Tests | M1 | P0 | RAFT | FR-01, FR-02, FR-04 | RAFT-04 |
-| **RAFT-06** | `[ ]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
+| **RAFT-06** | `[x]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
 | **RAFT-07** | `[ ]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
 | **RAFT-08** | `[ ]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
 | **RAFT-09** | `[ ]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
@@ -112,12 +112,12 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P0 | **Area:** `RAFT` | **PRD Refs:** `FR-06`, `FR-07`, `FR-08` | **Depends On:** `RAFT-05`
 - **Files:** `pkg/raft/replication.go`, `pkg/raft/log.go`, `test/integration/replication_test.go`
 - **Tasks:**
-  - [ ] Implement `Propose(cmd []byte)` on leader (rejecting non-leaders with `ErrNotLeader` + `LeaderHint`).
-  - [ ] Implement `AppendEntries` handler: consistency check on `(PrevLogIndex, PrevLogTerm)`, conflicting suffix truncation, appending new entries, and advancing `commitIndex = min(LeaderCommit, lastNewIndex)`.
-  - [ ] Implement Raft §5.3 fast conflict backtracking (`ConflictTerm`, `ConflictIndex`).
-  - [ ] Implement leader `commitIndex` advancement enforcing Raft §5.4.2 (only commit entries where `log[N].Term == currentTerm` and a majority has `matchIndex >= N`).
-  - [ ] Emit committed entries in strict index order on `ApplyCh`.
-  - [ ] Write integration tests for basic agreement, follower catch-up after partition, conflicting uncommitted suffix truncation, and the Raft Figure-8 scenario.
+  - [x] Implement `Propose(cmd []byte)` on leader (rejecting non-leaders with `ErrNotLeader` + `LeaderHint`).
+  - [x] Implement `AppendEntries` handler: consistency check on `(PrevLogIndex, PrevLogTerm)`, conflicting suffix truncation, appending new entries, and advancing `commitIndex = min(LeaderCommit, lastNewIndex)`.
+  - [x] Implement Raft §5.3 fast conflict backtracking (`ConflictTerm`, `ConflictIndex`).
+  - [x] Implement leader `commitIndex` advancement enforcing Raft §5.4.2 (only commit entries where `log[N].Term == currentTerm` and a majority has `matchIndex >= N`).
+  - [x] Emit committed entries in strict index order on `ApplyCh`.
+  - [x] Write integration tests for basic agreement, follower catch-up after partition, conflicting uncommitted suffix truncation, and the Raft Figure-8 scenario.
 - **Acceptance Criteria:**
   - Log replication and Figure-8 tests pass with `-race`; conflicting logs converge identically after partition heal.
 
