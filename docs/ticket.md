@@ -38,7 +38,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-15** | `[x]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
 | **RAFT-16** | `[x]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
 | **RAFT-17** | `[x]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
-| **RAFT-18** | `[ ]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
+| **RAFT-18** | `[x]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
 | **RAFT-19** | `[ ]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
 | **RAFT-20** | `[ ]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-21** | `[ ]` | Stretch: Multi-Raft Key-Range Sharding | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
@@ -253,9 +253,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P2 | **Area:** `DOC` | **PRD Refs:** `NFR-06`, §14, §16 | **Depends On:** `RAFT-16`, `RAFT-17`
 - **Files:** `docs/design.md`, `docs/benchmarks.md`, `README.md`, `docs/prd.md`
 - **Tasks:**
-  - [ ] Finalize `docs/design.md` with architecture diagrams, locking/persistence ordering rules, WAL/snapshot binary formats, and concrete bugs caught by chaos/Porcupine testing.
-  - [ ] Populate `docs/benchmarks.md` and `README.md` with real measured tables backed by committed CSV files in `bench/results/`.
-  - [ ] Replace `[TBD]` placeholders in `docs/prd.md` §9.3 and §16 resume bullets with verified numbers.
+  - [x] Finalize `docs/design.md` with architecture diagrams, locking/persistence ordering rules, WAL/snapshot binary formats, and concrete bugs caught by chaos/Porcupine testing.
+  - [x] Populate `docs/benchmarks.md` and `README.md` with real measured tables backed by committed CSV files in `bench/results/`.
+  - [x] Replace `[TBD]` placeholders in `docs/prd.md` §9.3 and §16 resume bullets with verified numbers.
 - **Acceptance Criteria:**
   - Fresh clone can run `make race`, `make chaos`, and `make bench` following `README.md` and reproduce reported verification and benchmark outputs.
 
