@@ -39,7 +39,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-16** | `[x]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
 | **RAFT-17** | `[x]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
 | **RAFT-18** | `[x]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
-| **RAFT-19** | `[ ]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
+| **RAFT-19** | `[x]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
 | **RAFT-20** | `[ ]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-21** | `[ ]` | Stretch: Multi-Raft Key-Range Sharding | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-22** | `[ ]` | Stretch: Live Read-Only Cluster Web Dashboard | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
@@ -268,8 +268,8 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 ### RAFT-19: Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`)
 - **Priority:** P3 | **Area:** `NET` | **PRD Refs:** §2, §15 | **Depends On:** `RAFT-18`
 - **Tasks:**
-  - [ ] Implement `pkg/transport/tcp.go` satisfying `raft.Transport` with length-prefixed binary framing over `net.Conn`.
-  - [ ] Wire `cmd/kvnode` to launch a local 3–5 process cluster on localhost ports with `DiskStorage` and an interactive CLI client.
+  - [x] Implement `pkg/transport/tcp.go` satisfying `raft.Transport` with length-prefixed binary framing over `net.Conn`.
+  - [x] Wire `cmd/kvnode` to launch a local 3–5 process cluster on localhost ports with `DiskStorage` and an interactive CLI client.
 - **Acceptance Criteria:**
   - Local 3-process cluster survives `SIGKILL` of the leader process and continues serving `Get`/`Put`/`Delete`.
 
