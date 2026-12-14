@@ -42,7 +42,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-19** | `[x]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
 | **RAFT-20** | `[x]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-21** | `[x]` | Stretch: Multi-Raft Key-Range Sharding | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
-| **RAFT-22** | `[ ]` | Stretch: Live Read-Only Cluster Web Dashboard | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
+| **RAFT-22** | `[x]` | Stretch: Live Read-Only Cluster Web Dashboard | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 
 ---
 
@@ -292,7 +292,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 ### RAFT-22: Stretch — Live Read-Only Cluster Web Dashboard
 - **Priority:** P3 | **Area:** `STRETCH` | **PRD Refs:** `FR-25` | **Depends On:** `RAFT-18`
 - **Tasks:**
-  - [ ] Serve a lightweight zero-dependency HTTP/SSE page displaying live node roles (Leader/Follower/Candidate/Crashed), current term, `commitIndex`, `lastApplied`, log length, and snapshot index.
-  - [ ] Add interactive buttons in local demo mode to kill/restart a node or trigger a partition and watch failover live.
+  - [x] Serve a lightweight zero-dependency HTTP/SSE page displaying live node roles (Leader/Follower/Candidate/Crashed), current term, `commitIndex`, `lastApplied`, log length, and snapshot index.
+  - [x] Add interactive buttons in local demo mode to kill/restart a node or trigger a partition and watch failover live.
 - **Acceptance Criteria:**
   - Dashboard updates live during leader failover without affecting Raft core locking or `-race` cleanliness.

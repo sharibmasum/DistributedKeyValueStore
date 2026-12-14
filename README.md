@@ -2,7 +2,7 @@
 
 A linearizable, fault-tolerant distributed key-value store (`Get`, `Put`, `Delete`) replicated across 3–5 nodes using the **Raft consensus algorithm**, implemented from scratch in Go directly from the [extended Raft paper](https://raft.github.io/raft.pdf) (Ongaro & Ousterhout, 2014).
 
-> **Project Status:** **P0–P2 Complete (`M0`–`M3`)** — full Raft consensus core, crash-safe `DiskStorage`, linearizable KV store with at-most-once deduplication, chunked `InstallSnapshot` compaction, 100-seed chaos + Porcupine linearizability verification, and reproducible benchmarks. See [`docs/prd.md`](docs/prd.md) and [`docs/ticket.md`](docs/ticket.md).
+> **Project Status:** **All Milestones Complete (`M0`–`M4`, `RAFT-01`–`RAFT-22`)** — full Raft consensus core, crash-safe `DiskStorage`, linearizable KV store with at-most-once deduplication, chunked `InstallSnapshot` compaction, 100-seed chaos + Porcupine linearizability verification, reproducible benchmarks, TCP transport + `kvnode` CLI, Raft §6 dynamic membership changes, multi-Raft sharding, and a live HTTP/SSE web dashboard (`make dash`). See [`docs/prd.md`](docs/prd.md) and [`docs/ticket.md`](docs/ticket.md).
 
 ## Highlights & Design Goals
 
@@ -39,6 +39,9 @@ make chaos SEED=42
 
 # Run benchmark suite (P2)
 make bench
+
+# Launch interactive 5-node live web dashboard on http://127.0.0.1:8080 (P3)
+make dash
 ```
 
 ## Verification & Measured Results
