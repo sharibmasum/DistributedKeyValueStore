@@ -21,9 +21,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 
 | ID | Status | Title | Phase | Pri | Area | PRD Refs | Depends On |
 | :--- | :---: | :--- | :---: | :---: | :---: | :--- | :--- |
-| **RAFT-01** | `[ ]` | Go Module, Makefile, CI Workflow & Core RPC/Clock Contracts | M0 | P0 | RAFT | §8.1, NFR-03, NFR-07 | — |
-| **RAFT-02** | `[ ]` | Deterministic Seeded Simulated Network (`simnet`) & Deep-Copy RPCs | M0 | P0 | NET | FR-09, FR-10, NFR-04 | RAFT-01 |
-| **RAFT-03** | `[ ]` | `Storage` Interface & Crash-Simulatable `MemStorage` | M0 | P0 | STORE | FR-11, §7.2 | RAFT-01 |
+| **RAFT-01** | `[x]` | Go Module, Makefile, CI Workflow & Core RPC/Clock Contracts | M0 | P0 | RAFT | §8.1, NFR-03, NFR-07 | — |
+| **RAFT-02** | `[x]` | Deterministic Seeded Simulated Network (`simnet`) & Deep-Copy RPCs | M0 | P0 | NET | FR-09, FR-10, NFR-04 | RAFT-01 |
+| **RAFT-03** | `[x]` | `Storage` Interface & Crash-Simulatable `MemStorage` | M0 | P0 | STORE | FR-11, §7.2 | RAFT-01 |
 | **RAFT-04** | `[ ]` | Raft Node Skeleton, Follower/Candidate States & `RequestVote` | M1 | P0 | RAFT | FR-01, FR-02, FR-03, FR-05 | RAFT-02, RAFT-03 |
 | **RAFT-05** | `[ ]` | Leader Election, Heartbeats & Re-Election Tests | M1 | P0 | RAFT | FR-01, FR-02, FR-04 | RAFT-04 |
 | **RAFT-06** | `[ ]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
@@ -52,10 +52,10 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P0 | **Area:** `RAFT` | **PRD Refs:** §8.1, `NFR-03`, `NFR-07` | **Depends On:** None
 - **Files:** `go.mod`, `Makefile`, `.github/workflows/ci.yml`, `pkg/raft/rpc.go`, `pkg/raft/clock.go`, `pkg/raft/transport.go`
 - **Tasks:**
-  - [ ] Verify Go 1.23+ toolchain locally and run `go mod tidy`.
-  - [ ] Define Raft RPC structs (`LogEntry`, `RequestVoteArgs/Reply`, `AppendEntriesArgs/Reply`, `InstallSnapshotArgs/Reply`) matching §8.1 of `docs/prd.md`.
-  - [ ] Define `Transport` interface and injectable `Clock` interface (`Now()`, `After()` / tick support) so tests can control time deterministically.
-  - [ ] Confirm `.github/workflows/ci.yml` runs `go vet ./...` and `go test -race ./...` cleanly.
+  - [x] Verify Go 1.23+ toolchain locally and run `go mod tidy`.
+  - [x] Define Raft RPC structs (`LogEntry`, `RequestVoteArgs/Reply`, `AppendEntriesArgs/Reply`, `InstallSnapshotArgs/Reply`) matching §8.1 of `docs/prd.md`.
+  - [x] Define `Transport` interface and injectable `Clock` interface (`Now()`, `After()` / tick support) so tests can control time deterministically.
+  - [x] Confirm `.github/workflows/ci.yml` runs `go vet ./...` and `go test -race ./...` cleanly.
 - **Acceptance Criteria:**
   - `make lint && make race` passes locally and in GitHub Actions CI with zero external consensus dependencies.
 
@@ -63,11 +63,11 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P0 | **Area:** `NET` | **PRD Refs:** `FR-09`, `FR-10`, `NFR-04` | **Depends On:** `RAFT-01`
 - **Files:** `pkg/simnet/network.go`, `pkg/simnet/faults.go`, `pkg/simnet/deepcopy.go`, `pkg/simnet/network_test.go`
 - **Tasks:**
-  - [ ] Implement `SimNet` backed by a seeded `math/rand/v2` PRNG (`New(seed int64)`).
-  - [ ] Implement per-link fault controls: drop probability, min/max latency + reordering, symmetric partition (`Partition(groupA, groupB)`), asymmetric link drop (`BlockLink(from, to)`), and `Heal()`.
-  - [ ] Implement node crash/disconnect semantics (`CrashNode(id)`, `RestartNode(id, handler)`) that drop in-flight RPCs to/from crashed nodes.
-  - [ ] Deep-copy all RPC args and replies across node boundaries so slices (`Entries`, `Command`, `Data`) are never aliased.
-  - [ ] Write unit tests verifying identical fault sequences across two runs with the same seed and mutation isolation of copied payloads.
+  - [x] Implement `SimNet` backed by a seeded `math/rand/v2` PRNG (`New(seed int64)`).
+  - [x] Implement per-link fault controls: drop probability, min/max latency + reordering, symmetric partition (`Partition(groupA, groupB)`), asymmetric link drop (`BlockLink(from, to)`), and `Heal()`.
+  - [x] Implement node crash/disconnect semantics (`CrashNode(id)`, `RestartNode(id, handler)`) that drop in-flight RPCs to/from crashed nodes.
+  - [x] Deep-copy all RPC args and replies across node boundaries so slices (`Entries`, `Command`, `Data`) are never aliased.
+  - [x] Write unit tests verifying identical fault sequences across two runs with the same seed and mutation isolation of copied payloads.
 - **Acceptance Criteria:**
   - `go test -race ./pkg/simnet/...` passes; same seed reproduces identical drop/delay/partition outcomes.
 
@@ -75,9 +75,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P0 | **Area:** `STORE` | **PRD Refs:** `FR-11`, §7.2 | **Depends On:** `RAFT-01`
 - **Files:** `pkg/storage/storage.go`, `pkg/storage/mem.go`, `pkg/storage/mem_test.go`
 - **Tasks:**
-  - [ ] Define `Storage` interface: `SaveMeta(term, votedFor)`, `LoadMeta()`, `AppendLog(entries)`, `TruncateLogFrom(index)`, `LoadLog()`, `SaveSnapshot(snap)`, `LoadSnapshot()`, `Close()`.
-  - [ ] Implement thread-safe `MemStorage` that deep-copies slices on save/load and survives simulated node crash/restart (retaining persisted state while discarding volatile Raft state).
-  - [ ] Add unit tests covering save/load round-trips, truncation, and snapshot replacement.
+  - [x] Define `Storage` interface: `SaveMeta(term, votedFor)`, `LoadMeta()`, `AppendLog(entries)`, `TruncateLogFrom(index)`, `LoadLog()`, `SaveSnapshot(snap)`, `LoadSnapshot()`, `Close()`.
+  - [x] Implement thread-safe `MemStorage` that deep-copies slices on save/load and survives simulated node crash/restart (retaining persisted state while discarding volatile Raft state).
+  - [x] Add unit tests covering save/load round-trips, truncation, and snapshot replacement.
 - **Acceptance Criteria:**
   - `go test -race ./pkg/storage/...` passes with 100% coverage of `MemStorage` edge cases.
 
