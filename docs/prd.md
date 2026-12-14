@@ -338,13 +338,13 @@ benchmark,nodes,clients,storage,ops_total,duration_sec,throughput_ops_s,p50_ms,p
 
 > All measured numbers are left as placeholders until the P2 benchmark suite runs on actual hardware. Do not fabricate or extrapolate results.
 
-| Metric | Workload / Conditions | Estimated Range (Pre-Build Estimate) | Measured Result |
+| Metric | Workload / Conditions | Estimated Range (Pre-Build Estimate) | Measured Result (`bench/results/latest.csv`) |
 |---|---|---|---|
-| **Throughput** | 3-node & 5-node, `[C]` concurrent clients, `mem` vs `disk` (`fsync`) | Estimate: higher in `mem`, `fsync`-bound on `disk` | `[TBD]` ops/s |
-| **p50 / p99 Latency** | Steady-state `Put` and `Get` at stated client count | Estimate: sub-ms in `mem`; low-ms to tens of ms with `fsync` | p50: `[TBD]` ms, p99: `[TBD]` ms |
-| **Leader Failover Time** | Kill active leader during active client load; measure time until new leader commits next write | Estimate: ~1–2× election timeout range | `[TBD]` ms |
-| **Restart Recovery Time** | Crash node, replay WAL + snapshot on restart until caught up to `commitIndex` | Estimate: scales with uncompacted WAL size vs. snapshot size | `[TBD]` ms |
-| **Log Size (No Snapshots vs. Snapshots)** | Fixed `[N]`-operation write workload over `[K]` keys | Estimate: linear growth without snapshots vs. bounded size with snapshots | Without: `[TBD]` MB / With: `[TBD]` MB |
+| **Throughput** | 3-node & 5-node, 16 clients, `mem` vs `disk-fsync` (256 B values) | Estimate: higher in `mem`, `fsync`-bound on `disk` | `mem` (3n): **141,149.7 ops/s**; `disk-fsync` (3n / 5n): **154.3 / 167.1 ops/s** |
+| **p50 / p99 Latency** | Steady-state `Put`/`Get` at 16 clients | Estimate: sub-ms in `mem`; low-ms to tens of ms with `fsync` | `mem`: **0.098 / 0.342 ms**; `disk-fsync` (3n): **99.94 / 121.72 ms** (1c: **13.92 / 20.64 ms**) |
+| **Leader Failover Time** | Kill active leader during active load (3-node `disk-fsync`, 200–400 ms timeout) | Estimate: ~1–2× election timeout range | **872.90 ms** median (5 trials) |
+| **Restart Recovery Time** | Crash node, replay WAL + snapshot (200 writes) until caught up to `commitIndex` | Estimate: scales with uncompacted WAL size vs. snapshot size | **42.95 ms** median (3 trials) |
+| **Log Size (No Snapshots vs. Snapshots)** | 500 writes × 256 B over 16 keys (`threshold=0` vs `100`) | Estimate: linear growth without snapshots vs. bounded size with snapshots | **157,722 B (154.0 KiB)** vs. **636 B (0.62 KiB)** (**99.6% reduction**) |
 
 ---
 
@@ -454,8 +454,8 @@ List of decisions intentionally left open until the relevant milestone begins (d
 **Project Header:**
 **Raft-Replicated Key-Value Store** | *Go, Distributed Consensus, Fault Injection, Linearizability Verification* | `github.com/sharibmasum/DistributedKeyValueStore`
 
-**Bullet Templates (pick 3–4 strongest once measured):**
-- Built a linearizable, fault-tolerant key-value store (`Get`/`Put`/`Delete`) from scratch in Go implementing the extended Raft consensus algorithm (leader election, log replication with §5.3 conflict backtracking, quorum commits, and log compaction via `InstallSnapshot`).
+**Verified Resume Bullets (backed by `bench/results/latest.csv` & 100-seed Porcupine CI run):**
+- Built a linearizable, fault-tolerant key-value store (`Get`/`Put`/`Delete`) from scratch in Go implementing the extended Raft consensus algorithm (leader election, §5.3 conflict backtracking, §5.4.2 Figure-8 commit safety, §8 start-of-term no-op entries, and 64 KiB chunked `InstallSnapshot` compaction).
 - Engineered a crash-safe persistence layer with CRC32C-checksummed write-ahead logging, atomic `fsync`+`rename` metadata/snapshot commits, and torn-tail recovery, alongside `(ClientID, SeqNum)` deduplication for at-most-once write semantics across retries and leader failovers.
-- Built a deterministic, seed-replayable simulated network and fault-injection harness (crashes, restarts, packet drops, delays, asymmetric partitions) verifying all 5 Raft safety invariants and Porcupine linearizability across `[N]` seeded chaos runs with zero data races (`go test -race`) and zero lost committed writes.
-- Benchmarked 3- and 5-node clusters under concurrent load, measuring `[X]` ops/s throughput (`[Y]` ms p50 / `[Z]` ms p99 latency) at `[C]` clients, `[F]` ms leader failover, `[R]` ms restart recovery, and `[S]%` log size reduction (`[A]` MB → `[B]` MB) with snapshotting enabled.
+- Built a deterministic, seed-replayable simulated network and fault-injection harness (crashes, restarts, packet drops, delays, asymmetric partitions) verifying all 5 Raft safety invariants and Porcupine linearizability across **100 seeded chaos runs (227,633 concurrent operations)** with zero data races (`go test -race`) and zero lost committed writes.
+- Benchmarked 3- and 5-node clusters on Apple Silicon, measuring **141.1k ops/s** (`0.10 ms` p50 / `0.34 ms` p99) in-memory and **154–167 ops/s** under per-entry POSIX `fsync` at 16 clients, **873 ms** median leader failover, **43 ms** restart recovery, and **99.6% WAL size reduction** (`157.7 KB` → `636 B`) with snapshotting enabled.

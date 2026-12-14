@@ -2,7 +2,7 @@
 
 A linearizable, fault-tolerant distributed key-value store (`Get`, `Put`, `Delete`) replicated across 3–5 nodes using the **Raft consensus algorithm**, implemented from scratch in Go directly from the [extended Raft paper](https://raft.github.io/raft.pdf) (Ongaro & Ousterhout, 2014).
 
-> **Project Status:** Repository scaffolded and specification locked. See [`docs/prd.md`](docs/prd.md) for the full Product Requirements Document and [`docs/ticket.md`](docs/ticket.md) for the milestone roadmap and ticket tracker.
+> **Project Status:** **P0–P2 Complete (`M0`–`M3`)** — full Raft consensus core, crash-safe `DiskStorage`, linearizable KV store with at-most-once deduplication, chunked `InstallSnapshot` compaction, 100-seed chaos + Porcupine linearizability verification, and reproducible benchmarks. See [`docs/prd.md`](docs/prd.md) and [`docs/ticket.md`](docs/ticket.md).
 
 ## Highlights & Design Goals
 
@@ -43,15 +43,16 @@ make bench
 
 ## Verification & Measured Results
 
-All numbers below remain `[TBD]` until measured by `cmd/kvbench` and archived in `bench/results/`.
+Measured on Apple Silicon (`darwin/arm64`, 8 CPUs, `go1.27.5`, commit `871094a`) and archived in [`bench/results/latest.csv`](bench/results/latest.csv):
 
 | Metric | Workload | Measured Result |
 |---|---|---|
-| Throughput | 3-node / 5-node, `[C]` clients (`mem` vs `disk`) | `[TBD]` ops/s |
-| Latency (p50 / p99) | Steady-state `Put` / `Get` | `[TBD]` ms / `[TBD]` ms |
-| Leader Failover Time | Active leader crash under load | `[TBD]` ms |
-| Restart Recovery Time | WAL + snapshot replay to `commitIndex` | `[TBD]` ms |
-| Log Size (No Snapshots vs. Snapshots) | `[N]` writes over `[K]` keys | `[TBD]` MB vs. `[TBD]` MB |
+| Throughput (in-memory) | 3-node `mem`, 16 clients, 256 B values | **141,149.7 ops/s** (`0.098 ms` p50 / `0.342 ms` p99) |
+| Throughput (`fsync` durable) | 3-node / 5-node `disk-fsync`, 16 clients | **154.3 ops/s** (`99.9 ms` p50) / **167.1 ops/s** (`93.9 ms` p50) |
+| Leader Failover Time | 3-node `disk-fsync` (200–400 ms election timeout) | **872.90 ms** median |
+| Restart Recovery Time | 3-node `disk-fsync`, 200 writes WAL + snapshot replay | **42.95 ms** median |
+| Log Size (No Snapshots vs. Snapshots) | 500 writes × 256 B over 16 keys | **157.7 KB** → **636 B** (**99.6% reduction**) |
+| Linearizability & Chaos Verification | 100 seeded chaos runs under `go test -race` | **227,633 ops verified 100% linearizable** (0 races, 0 safety violations) |
 
 ## Documentation
 
