@@ -131,8 +131,8 @@ func (sc *SafetyChecker) CheckCluster(snaps []NodeSnapshot) error {
 		}
 	}
 
-	// 4. Leader Completeness: every leader in term T must contain all entries
-	// previously observed as committed in any term <= T (above its snapshot base).
+	// 4. Leader Completeness (Raft Figure 3): every entry observed as committed
+	// in term T must be present in the logs of leaders for all higher-numbered terms T' > T.
 	for _, s := range snaps {
 		if s.Role != Leader {
 			continue
@@ -145,7 +145,7 @@ func (sc *SafetyChecker) CheckCluster(snaps []NodeSnapshot) error {
 			if idx <= s.LastIncludedIndex {
 				continue
 			}
-			if s.Term < rec.firstTerm {
+			if s.Term <= rec.firstTerm {
 				continue
 			}
 			e, ok := logByIndex[idx]

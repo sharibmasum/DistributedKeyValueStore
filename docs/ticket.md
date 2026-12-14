@@ -36,7 +36,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-13** | `[x]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
 | **RAFT-14** | `[x]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
 | **RAFT-15** | `[x]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
-| **RAFT-16** | `[ ]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
+| **RAFT-16** | `[x]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
 | **RAFT-17** | `[ ]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
 | **RAFT-18** | `[ ]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
 | **RAFT-19** | `[ ]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
@@ -232,10 +232,10 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P2 | **Area:** `LIN` | **PRD Refs:** `FR-23`, `NFR-02`, §8.4 | **Depends On:** `RAFT-15`
 - **Files:** `test/linearizability/model.go`, `test/linearizability/recorder.go`, `test/linearizability/lin_test.go`
 - **Tasks:**
-  - [ ] Add `github.com/anishathalye/porcupine` to `go.mod`.
-  - [ ] Define the KV `porcupine.Model` supporting `Get`, `Put`, `Delete` with `Partition` by key (keeps checking fast and exact for single-key operations).
-  - [ ] Wire client history recorder to capture monotonic `Call`/`Return` timestamps and handle indeterminate timed-out writes accurately in Porcupine's event model.
-  - [ ] Run linearizability verification across concurrent clients under crashes, restarts, partitions, packet loss, and active snapshotting; on failure, write `artifacts/lin_fail_<seed>.html`.
+  - [x] Add `github.com/anishathalye/porcupine` to `go.mod`.
+  - [x] Define the KV `porcupine.Model` supporting `Get`, `Put`, `Delete` with `Partition` by key (keeps checking fast and exact for single-key operations).
+  - [x] Wire client history recorder to capture monotonic `Call`/`Return` timestamps and handle indeterminate timed-out writes accurately in Porcupine's event model.
+  - [x] Run linearizability verification across concurrent clients under crashes, restarts, partitions, packet loss, and active snapshotting; on failure, write `artifacts/lin_fail_<seed>.html`.
 - **Acceptance Criteria:**
   - 100% of chaos linearizability test suites pass Porcupine verification under `go test -race ./test/linearizability/...`.
 
