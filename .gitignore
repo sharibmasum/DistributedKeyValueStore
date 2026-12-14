@@ -1,0 +1,25 @@
+# Binaries & build artifacts
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+
+# Generated failure visualizations (Porcupine HTML timelines)
+artifacts/
+
+# Local data directories & temp files
+data/
+tmp/
+*.tmp
+
+# OS & editor files
+.DS_Store
+.idea/
+.vscode/
+*.swp
