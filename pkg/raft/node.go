@@ -81,11 +81,12 @@ type Node struct {
 	snapshotData []byte
 
 	// Volatile state on all servers.
-	commitIndex uint64
-	lastApplied uint64
-	pendingSnap *Snapshot
-	role        Role
-	leaderID    uint64
+	commitIndex  uint64
+	lastApplied  uint64
+	pendingSnap  *Snapshot
+	incomingSnap incomingSnapshot
+	role         Role
+	leaderID     uint64
 
 	// Volatile state on leaders (reinitialized on election).
 	nextIndex  map[uint64]uint64
@@ -434,18 +435,6 @@ func (n *Node) stepDownLocked(newTerm uint64) {
 	if changed {
 		n.persistMetaLocked()
 	}
-}
-
-// HandleInstallSnapshot processes an inbound InstallSnapshot RPC.
-// Full snapshot installation is implemented in P2 (RAFT-14).
-func (n *Node) HandleInstallSnapshot(_ context.Context, args InstallSnapshotArgs) InstallSnapshotReply {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-
-	if args.Term > n.currentTerm {
-		n.stepDownLocked(args.Term)
-	}
-	return InstallSnapshotReply{Term: n.currentTerm}
 }
 
 // Stop shuts down background goroutines cleanly.

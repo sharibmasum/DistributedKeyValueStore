@@ -149,7 +149,9 @@ func (n *Node) sendAppendEntriesToPeer(peerID uint64, savedTerm uint64, transpor
 	}
 	nextIdx := n.nextIndex[peerID]
 	if nextIdx <= n.log.baseIndex() {
-		nextIdx = n.log.baseIndex() + 1
+		n.mu.Unlock()
+		n.sendInstallSnapshotToPeer(peerID, savedTerm, transport)
+		return
 	}
 	prevIdx := nextIdx - 1
 	prevTerm, _ := n.log.termAt(prevIdx)
