@@ -41,7 +41,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-18** | `[x]` | Design Write-Up, Benchmark Report & Resume Metrics Update | M3 | P2 | DOC | NFR-06, §14, §16 | RAFT-16, RAFT-17 |
 | **RAFT-19** | `[x]` | Optional Length-Prefixed TCP Transport & Local Multi-Process CLI (`kvnode`) | M4 | P3 | NET | §2, §15 | RAFT-18 |
 | **RAFT-20** | `[x]` | Stretch: Dynamic Cluster Membership Changes (Raft §6) | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
-| **RAFT-21** | `[ ]` | Stretch: Multi-Raft Key-Range Sharding | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
+| **RAFT-21** | `[x]` | Stretch: Multi-Raft Key-Range Sharding | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 | **RAFT-22** | `[ ]` | Stretch: Live Read-Only Cluster Web Dashboard | M4 | P3 | STRETCH | FR-25 | RAFT-18 |
 
 ---
@@ -284,8 +284,8 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 ### RAFT-21: Stretch — Multi-Raft Key-Range Sharding
 - **Priority:** P3 | **Area:** `STRETCH` | **PRD Refs:** `FR-25` | **Depends On:** `RAFT-18`
 - **Tasks:**
-  - [ ] Partition keyspace into `M` independent Raft groups with a static shard router in `pkg/client`.
-  - [ ] Benchmark aggregate throughput scaling across 1, 2, and 4 Raft groups.
+  - [x] Partition keyspace into `M` independent Raft groups with a static shard router in `pkg/client`.
+  - [x] Benchmark aggregate throughput scaling across 1, 2, and 4 Raft groups.
 - **Acceptance Criteria:**
   - Concurrent multi-shard operations remain linearizable and show documented throughput scaling.
 
