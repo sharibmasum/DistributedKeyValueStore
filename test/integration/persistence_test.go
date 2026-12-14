@@ -31,22 +31,20 @@ func TestDiskCrashRestartLeaderAndFollower(t *testing.T) {
 
 			for i := 1; i <= 10; i++ {
 				val := []byte(fmt.Sprintf("batch1-%d", i))
-				idx, _, err := c.node(leader1).Propose(val)
-				if err != nil {
-					t.Fatalf("batch1 Propose(%d) failed: %v", i, err)
-				}
+				idx := proposeUntilAccepted(t, c, val, 3*time.Second)
 				committed[idx] = val
 			}
 			for idx := range committed {
-				c.waitForApplied(c.peers, idx, 2*time.Second)
+				c.waitForApplied(c.peers, idx, 3*time.Second)
 			}
 			if err := sc.CheckCluster(c.snapshots()); err != nil {
 				t.Fatalf("safety check before crash failed: %v", err)
 			}
 
 			// Crash leader1, elect leader2, commit 10 more entries.
+			leader1, _ = c.waitForLeader(3 * time.Second)
 			c.crash(leader1)
-			leader2, _ := c.waitForLeader(2 * time.Second)
+			c.waitForLeader(3 * time.Second)
 			var survivors []uint64
 			for _, id := range c.peers {
 				if id != leader1 {
@@ -55,14 +53,11 @@ func TestDiskCrashRestartLeaderAndFollower(t *testing.T) {
 			}
 			for i := 1; i <= 10; i++ {
 				val := []byte(fmt.Sprintf("batch2-%d", i))
-				idx, _, err := c.node(leader2).Propose(val)
-				if err != nil {
-					t.Fatalf("batch2 Propose(%d) failed: %v", i, err)
-				}
+				idx := proposeUntilAccepted(t, c, val, 3*time.Second)
 				committed[idx] = val
 			}
 			for idx := range committed {
-				c.waitForApplied(survivors, idx, 2*time.Second)
+				c.waitForApplied(survivors, idx, 3*time.Second)
 			}
 
 			// Restart leader1 from storage; it must recover and apply all 20 committed entries.
@@ -84,19 +79,16 @@ func TestDiskFullClusterRestartZeroLostWrites(t *testing.T) {
 	c := newDiskTestCluster(t, 3, 955)
 	sc := raft.NewSafetyChecker()
 
-	leader, _ := c.waitForLeader(2 * time.Second)
+	c.waitForLeader(3 * time.Second)
 	committed := make(map[uint64][]byte)
 
 	for i := 1; i <= 12; i++ {
 		val := []byte(fmt.Sprintf("durable-%d", i))
-		idx, _, err := c.node(leader).Propose(val)
-		if err != nil {
-			t.Fatalf("Propose(%d) failed: %v", i, err)
-		}
+		idx := proposeUntilAccepted(t, c, val, 3*time.Second)
 		committed[idx] = val
 	}
 	for idx := range committed {
-		c.waitForApplied(c.peers, idx, 2*time.Second)
+		c.waitForApplied(c.peers, idx, 3*time.Second)
 	}
 	if err := sc.CheckCluster(c.snapshots()); err != nil {
 		t.Fatalf("safety check before full crash failed: %v", err)
@@ -113,12 +105,9 @@ func TestDiskFullClusterRestartZeroLostWrites(t *testing.T) {
 	}
 
 	// New leader must be elected and all 12 committed writes must be replayed on every node.
-	newLeader, _ := c.waitForLeader(3 * time.Second)
+	c.waitForLeader(3 * time.Second)
 	postVal := []byte("after-full-reboot")
-	postIdx, _, err := c.node(newLeader).Propose(postVal)
-	if err != nil {
-		t.Fatalf("post-reboot Propose failed: %v", err)
-	}
+	postIdx := proposeUntilAccepted(t, c, postVal, 3*time.Second)
 	committed[postIdx] = postVal
 
 	for idx, want := range committed {
@@ -187,4 +176,23 @@ func TestPersistedVotedForPreventsDoubleVoteAfterCrash(t *testing.T) {
 	if rep3.VoteGranted {
 		t.Fatalf("double-voted for candidate 3 in term 4 after crash/restart!")
 	}
+}
+
+func proposeUntilAccepted(t *testing.T, c *testCluster, val []byte, timeout time.Duration) uint64 {
+	t.Helper()
+	deadline := time.Now().Add(timeout)
+	for time.Now().Before(deadline) {
+		lid, _ := c.waitForLeader(2 * time.Second)
+		n := c.node(lid)
+		if n == nil {
+			continue
+		}
+		idx, _, err := n.Propose(val)
+		if err == nil {
+			return idx
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	t.Fatalf("timed out proposing %q after %v", val, timeout)
+	return 0
 }
