@@ -190,6 +190,23 @@ func (n *Node) LeaderID() uint64 {
 	return n.leaderID
 }
 
+// DebugSnapshot returns a point-in-time deep copy of this node's observable Raft
+// state for safety invariant verification and diagnostics.
+func (n *Node) DebugSnapshot() NodeSnapshot {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return NodeSnapshot{
+		ID:                n.cfg.ID,
+		Term:              n.currentTerm,
+		Role:              n.role,
+		CommitIndex:       n.commitIndex,
+		LastApplied:       n.lastApplied,
+		LastIncludedIndex: n.log.baseIndex(),
+		LastIncludedTerm:  n.log.baseTerm(),
+		Log:               n.log.cloneAll(),
+	}
+}
+
 // quorumSize returns the strict majority count for the cluster.
 func (n *Node) quorumSize() int {
 	return len(n.cfg.Peers)/2 + 1
