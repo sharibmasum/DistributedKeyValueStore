@@ -34,7 +34,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-11** | `[x]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
 | **RAFT-12** | `[x]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
 | **RAFT-13** | `[x]` | Log Compaction & Snapshot Persistence (`snapshot.bin` + Sentinel `log[0]`) | M3 | P2 | SNAP | FR-18, FR-20, §8.3 | RAFT-12 |
-| **RAFT-14** | `[ ]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
+| **RAFT-14** | `[x]` | `InstallSnapshot` RPC & Lagging Follower Catch-Up | M3 | P2 | SNAP | FR-19, FR-20, §8.1 | RAFT-13 |
 | **RAFT-15** | `[ ]` | Seed-Driven Fault-Injection & Chaos Test Harness | M3 | P2 | CHAOS | FR-22, NFR-01, NFR-04 | RAFT-14 |
 | **RAFT-16** | `[ ]` | Porcupine Linearizability Checker & Failure HTML Visualizer | M3 | P2 | LIN | FR-23, NFR-02, §8.4 | RAFT-15 |
 | **RAFT-17** | `[ ]` | Benchmark Runner (`kvbench`), CSV Export & Compaction Comparison | M3 | P2 | BENCH | FR-24, NFR-06, §8.5, §9.3 | RAFT-14 |
@@ -211,9 +211,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P2 | **Area:** `SNAP` | **PRD Refs:** `FR-19`, `FR-20`, §8.1 | **Depends On:** `RAFT-13`
 - **Files:** `pkg/raft/snapshot.go`, `pkg/raft/replication.go`, `test/integration/snapshot_test.go`
 - **Tasks:**
-  - [ ] Leader detects `nextIndex[peer] <= lastIncludedIndex` and sends `InstallSnapshot` RPC (supporting chunked offset/done per Raft §7).
-  - [ ] Follower validates term, persists snapshot atomically, discards covered log prefix (or retains suffix if matching), resets `commitIndex`/`lastApplied`, and delivers snapshot `ApplyMsg` to KV state machine.
-  - [ ] Write integration test: partition a follower, drive leader past multiple snapshot thresholds, heal partition, and verify follower catches up via `InstallSnapshot` and matches leader state.
+  - [x] Leader detects `nextIndex[peer] <= lastIncludedIndex` and sends `InstallSnapshot` RPC (supporting chunked offset/done per Raft §7).
+  - [x] Follower validates term, persists snapshot atomically, discards covered log prefix (or retains suffix if matching), resets `commitIndex`/`lastApplied`, and delivers snapshot `ApplyMsg` to KV state machine.
+  - [x] Write integration test: partition a follower, drive leader past multiple snapshot thresholds, heal partition, and verify follower catches up via `InstallSnapshot` and matches leader state.
 - **Acceptance Criteria:**
   - Partitioned and freshly wiped followers catch up via `InstallSnapshot` and pass all 5 safety invariants under `-race`.
 
