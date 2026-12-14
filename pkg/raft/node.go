@@ -372,23 +372,6 @@ func (n *Node) stepDownLocked(newTerm uint64) {
 	}
 }
 
-// HandleAppendEntries processes an inbound AppendEntries RPC.
-// Full log replication logic is added in RAFT-05/RAFT-06.
-func (n *Node) HandleAppendEntries(_ context.Context, args AppendEntriesArgs) AppendEntriesReply {
-	n.mu.Lock()
-	defer n.mu.Unlock()
-
-	if args.Term < n.currentTerm {
-		return AppendEntriesReply{Term: n.currentTerm, Success: false}
-	}
-	if args.Term > n.currentTerm || n.role != Follower {
-		n.stepDownLocked(args.Term)
-	}
-	n.leaderID = args.LeaderID
-	n.resetElectionTimer()
-	return AppendEntriesReply{Term: n.currentTerm, Success: true}
-}
-
 // HandleInstallSnapshot processes an inbound InstallSnapshot RPC.
 // Full snapshot installation is implemented in P2 (RAFT-14).
 func (n *Node) HandleInstallSnapshot(_ context.Context, args InstallSnapshotArgs) InstallSnapshotReply {
