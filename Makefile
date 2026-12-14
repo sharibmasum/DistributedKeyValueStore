@@ -1,4 +1,4 @@
-.PHONY: test race lint chaos bench clean
+.PHONY: test race lint chaos bench dash clean
 
 SEED ?= 1
 CHAOS_ITERS ?= 10
@@ -17,6 +17,9 @@ chaos:
 
 bench:
 	go run ./cmd/kvbench
+
+dash:
+	go run ./cmd/kvdash
 
 clean:
 	rm -rf bin/ artifacts/ coverage.out
