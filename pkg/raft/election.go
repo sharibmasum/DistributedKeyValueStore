@@ -147,16 +147,30 @@ func (n *Node) startElection() {
 	}
 }
 
-// becomeLeaderLocked initializes volatile leader state and triggers immediate heartbeats.
+// becomeLeaderLocked initializes volatile leader state, appends a Raft §8 no-op
+// entry for the new term (so prior-term entries can be committed promptly without
+// violating §5.4.2), and triggers immediate replication.
 func (n *Node) becomeLeaderLocked() {
 	n.role = Leader
 	n.leaderID = n.cfg.ID
-	nextIdx := n.log.lastIndex() + 1
+
+	noOp := LogEntry{
+		Index: n.log.lastIndex() + 1,
+		Term:  n.currentTerm,
+		NoOp:  true,
+	}
+	n.log.append(noOp)
+	n.persistAppendLocked([]LogEntry{noOp})
+
 	n.nextIndex = make(map[uint64]uint64, len(n.peers))
 	n.matchIndex = make(map[uint64]uint64, len(n.peers))
 	for _, p := range n.peers {
-		n.nextIndex[p] = nextIdx
+		n.nextIndex[p] = noOp.Index
 		n.matchIndex[p] = 0
+	}
+	if n.quorumSize() <= 1 && noOp.Index > n.commitIndex {
+		n.commitIndex = noOp.Index
+		n.notifyApply()
 	}
 	n.triggerReplication()
 }
