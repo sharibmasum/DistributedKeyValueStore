@@ -223,8 +223,9 @@ func (n *Node) Start() {
 	n.started = true
 	n.mu.Unlock()
 
-	n.wg.Add(1)
+	n.wg.Add(2)
 	go n.electionLoop()
+	go n.heartbeatLoop()
 }
 
 func (n *Node) persistMetaLocked() {
