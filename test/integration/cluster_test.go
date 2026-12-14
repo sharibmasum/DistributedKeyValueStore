@@ -93,13 +93,22 @@ func (c *testCluster) startNode(id uint64, nodeSeed int64) {
 	var node *raft.Node
 	var err error
 
+	elecMin := 60 * time.Millisecond
+	elecMax := 120 * time.Millisecond
+	hb := 20 * time.Millisecond
+	if _, isDisk := c.diskDirs[id]; isDisk {
+		elecMin = 150 * time.Millisecond
+		elecMax = 300 * time.Millisecond
+		hb = 40 * time.Millisecond
+	}
+
 	// Register a placeholder transport; wire the node handler immediately after creation.
 	node, err = raft.NewNode(raft.Config{
 		ID:                 id,
 		Peers:              c.peers,
-		ElectionTimeoutMin: 60 * time.Millisecond,
-		ElectionTimeoutMax: 120 * time.Millisecond,
-		HeartbeatInterval:  20 * time.Millisecond,
+		ElectionTimeoutMin: elecMin,
+		ElectionTimeoutMax: elecMax,
+		HeartbeatInterval:  hb,
 		Seed:               nodeSeed,
 		Storage:            c.stores[id],
 		ApplyCh:            applyCh,
