@@ -24,7 +24,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-01** | `[x]` | Go Module, Makefile, CI Workflow & Core RPC/Clock Contracts | M0 | P0 | RAFT | §8.1, NFR-03, NFR-07 | — |
 | **RAFT-02** | `[x]` | Deterministic Seeded Simulated Network (`simnet`) & Deep-Copy RPCs | M0 | P0 | NET | FR-09, FR-10, NFR-04 | RAFT-01 |
 | **RAFT-03** | `[x]` | `Storage` Interface & Crash-Simulatable `MemStorage` | M0 | P0 | STORE | FR-11, §7.2 | RAFT-01 |
-| **RAFT-04** | `[ ]` | Raft Node Skeleton, Follower/Candidate States & `RequestVote` | M1 | P0 | RAFT | FR-01, FR-02, FR-03, FR-05 | RAFT-02, RAFT-03 |
+| **RAFT-04** | `[x]` | Raft Node Skeleton, Follower/Candidate States & `RequestVote` | M1 | P0 | RAFT | FR-01, FR-02, FR-03, FR-05 | RAFT-02, RAFT-03 |
 | **RAFT-05** | `[ ]` | Leader Election, Heartbeats & Re-Election Tests | M1 | P0 | RAFT | FR-01, FR-02, FR-04 | RAFT-04 |
 | **RAFT-06** | `[ ]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
 | **RAFT-07** | `[ ]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
@@ -91,10 +91,10 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P0 | **Area:** `RAFT` | **PRD Refs:** `FR-01`, `FR-02`, `FR-03`, `FR-05` | **Depends On:** `RAFT-02`, `RAFT-03`
 - **Files:** `pkg/raft/node.go`, `pkg/raft/election.go`, `pkg/raft/log.go`, `pkg/raft/election_test.go`
 - **Tasks:**
-  - [ ] Implement `Node` struct with role transitions (`Follower`, `Candidate`, `Leader`), term monotonicity (`stepDownIfHigherTerm`), and randomized election timeouts seeded per node.
-  - [ ] Implement `RequestVote` handler enforcing Raft §5.4.1 log up-to-date check (`lastLogTerm` comparison, then `lastLogIndex`).
-  - [ ] Ensure locks are never held across `Transport` RPC calls or channel sends.
-  - [ ] Write unit tests for term step-down, single-vote-per-term rule, and log up-to-date rejection cases.
+  - [x] Implement `Node` struct with role transitions (`Follower`, `Candidate`, `Leader`), term monotonicity (`stepDownIfHigherTerm`), and randomized election timeouts seeded per node.
+  - [x] Implement `RequestVote` handler enforcing Raft §5.4.1 log up-to-date check (`lastLogTerm` comparison, then `lastLogIndex`).
+  - [x] Ensure locks are never held across `Transport` RPC calls or channel sends.
+  - [x] Write unit tests for term step-down, single-vote-per-term rule, and log up-to-date rejection cases.
 - **Acceptance Criteria:**
   - All `RequestVote` unit tests pass under `go test -race ./pkg/raft/...`.
 
