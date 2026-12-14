@@ -1,0 +1,267 @@
+package raft
+
+import (
+	"context"
+	"fmt"
+	"math/rand/v2"
+	"sync"
+	"time"
+)
+
+// Role is a Raft node's volatile server state.
+type Role uint8
+
+const (
+	Follower Role = iota
+	Candidate
+	Leader
+)
+
+func (r Role) String() string {
+	switch r {
+	case Follower:
+		return "Follower"
+	case Candidate:
+		return "Candidate"
+	case Leader:
+		return "Leader"
+	default:
+		return "Unknown"
+	}
+}
+
+// Config configures a Raft Node instance.
+type Config struct {
+	ID                 uint64
+	Peers              []uint64 // all node IDs in the cluster (including ID)
+	ElectionTimeoutMin time.Duration
+	ElectionTimeoutMax time.Duration
+	HeartbeatInterval  time.Duration
+	Seed               int64
+	Clock              Clock
+	Transport          Transport
+	Storage            Storage
+	ApplyCh            chan<- ApplyMsg
+}
+
+func (c *Config) normalize() error {
+	if c.ID == 0 {
+		return fmt.Errorf("raft: node ID must be non-zero")
+	}
+	if len(c.Peers) == 0 {
+		return fmt.Errorf("raft: Peers must contain at least this node")
+	}
+	if c.ElectionTimeoutMin <= 0 {
+		c.ElectionTimeoutMin = 150 * time.Millisecond
+	}
+	if c.ElectionTimeoutMax <= c.ElectionTimeoutMin {
+		c.ElectionTimeoutMax = c.ElectionTimeoutMin * 2
+	}
+	if c.HeartbeatInterval <= 0 {
+		c.HeartbeatInterval = 50 * time.Millisecond
+	}
+	if c.Clock == nil {
+		c.Clock = NewRealClock()
+	}
+	return nil
+}
+
+// Node implements a single Raft consensus server.
+type Node struct {
+	mu sync.Mutex
+
+	cfg   Config
+	peers []uint64 // peer IDs excluding self
+	rng   *rand.Rand
+
+	// Persisted state (always saved to Storage before replying to dependent RPCs).
+	currentTerm uint64
+	votedFor    uint64
+	log         *raftLog
+
+	// Volatile state on all servers.
+	commitIndex uint64
+	lastApplied uint64
+	role        Role
+	leaderID    uint64
+
+	// Volatile state on leaders (reinitialized on election).
+	nextIndex  map[uint64]uint64
+	matchIndex map[uint64]uint64
+
+	// Lifecycle and signaling.
+	electionResetCh chan struct{}
+	replicateCh     chan struct{}
+	applyNotifyCh   chan struct{}
+	stopCh          chan struct{}
+	stopOnce        sync.Once
+	started         bool
+	wg              sync.WaitGroup
+}
+
+// NewNode constructs a Raft Node, restoring any persisted metadata, snapshot,
+// and log entries from cfg.Storage.
+func NewNode(cfg Config) (*Node, error) {
+	if err := cfg.normalize(); err != nil {
+		return nil, err
+	}
+
+	var peers []uint64
+	for _, p := range cfg.Peers {
+		if p != cfg.ID {
+			peers = append(peers, p)
+		}
+	}
+
+	var (
+		meta HardState
+		snap Snapshot
+		logs []LogEntry
+		err  error
+	)
+	if cfg.Storage != nil {
+		if meta, err = cfg.Storage.LoadMeta(); err != nil {
+			return nil, fmt.Errorf("raft: load meta: %w", err)
+		}
+		if snap, err = cfg.Storage.LoadSnapshot(); err != nil {
+			return nil, fmt.Errorf("raft: load snapshot: %w", err)
+		}
+		if logs, err = cfg.Storage.LoadLog(); err != nil {
+			return nil, fmt.Errorf("raft: load log: %w", err)
+		}
+	}
+
+	s1 := uint64(cfg.Seed) ^ (cfg.ID * 0x9e3779b97f4a7c15)
+	s2 := uint64(cfg.Seed)*0xbf58476d1ce4e5b9 + cfg.ID
+
+	n := &Node{
+		cfg:             cfg,
+		peers:           peers,
+		rng:             rand.New(rand.NewPCG(s1, s2)),
+		currentTerm:     meta.CurrentTerm,
+		votedFor:        meta.VotedFor,
+		log:             newRaftLog(snap.LastIncludedIndex, snap.LastIncludedTerm, logs),
+		commitIndex:     snap.LastIncludedIndex,
+		lastApplied:     snap.LastIncludedIndex,
+		role:            Follower,
+		electionResetCh: make(chan struct{}, 1),
+		replicateCh:     make(chan struct{}, 1),
+		applyNotifyCh:   make(chan struct{}, 1),
+		stopCh:          make(chan struct{}),
+	}
+	return n, nil
+}
+
+// ID returns this node's cluster identifier.
+func (n *Node) ID() uint64 {
+	return n.cfg.ID
+}
+
+// State returns the node's current term and whether it believes it is leader.
+func (n *Node) State() (uint64, bool) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.currentTerm, n.role == Leader
+}
+
+// Role returns the node's current volatile role.
+func (n *Node) Role() Role {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.role
+}
+
+// LeaderID returns the last known leader ID (0 if unknown).
+func (n *Node) LeaderID() uint64 {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return n.leaderID
+}
+
+// quorumSize returns the strict majority count for the cluster.
+func (n *Node) quorumSize() int {
+	return len(n.cfg.Peers)/2 + 1
+}
+
+// nextElectionTimeoutLocked picks a randomized election timeout using the node's local PRNG.
+func (n *Node) nextElectionTimeoutLocked() time.Duration {
+	min := n.cfg.ElectionTimeoutMin
+	max := n.cfg.ElectionTimeoutMax
+	if max <= min {
+		return min
+	}
+	span := max - min
+	return min + time.Duration(n.rng.Int64N(int64(span)+1))
+}
+
+func (n *Node) resetElectionTimer() {
+	select {
+	case n.electionResetCh <- struct{}{}:
+	default:
+	}
+}
+
+func (n *Node) persistMetaLocked() {
+	if n.cfg.Storage == nil {
+		return
+	}
+	if err := n.cfg.Storage.SaveMeta(HardState{
+		CurrentTerm: n.currentTerm,
+		VotedFor:    n.votedFor,
+	}); err != nil {
+		panic(fmt.Sprintf("raft: node %d failed to persist meta: %v", n.cfg.ID, err))
+	}
+}
+
+// stepDownLocked transitions the node to Follower in newTerm (clearing votedFor
+// when the term advances) and persists HardState immediately.
+func (n *Node) stepDownLocked(newTerm uint64) {
+	changed := false
+	if newTerm > n.currentTerm {
+		n.currentTerm = newTerm
+		n.votedFor = 0
+		n.leaderID = 0
+		changed = true
+	}
+	n.role = Follower
+	if changed {
+		n.persistMetaLocked()
+	}
+}
+
+// HandleAppendEntries processes an inbound AppendEntries RPC.
+// Full log replication logic is added in RAFT-05/RAFT-06.
+func (n *Node) HandleAppendEntries(_ context.Context, args AppendEntriesArgs) AppendEntriesReply {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if args.Term < n.currentTerm {
+		return AppendEntriesReply{Term: n.currentTerm, Success: false}
+	}
+	if args.Term > n.currentTerm || n.role != Follower {
+		n.stepDownLocked(args.Term)
+	}
+	n.leaderID = args.LeaderID
+	n.resetElectionTimer()
+	return AppendEntriesReply{Term: n.currentTerm, Success: true}
+}
+
+// HandleInstallSnapshot processes an inbound InstallSnapshot RPC.
+// Full snapshot installation is implemented in P2 (RAFT-14).
+func (n *Node) HandleInstallSnapshot(_ context.Context, args InstallSnapshotArgs) InstallSnapshotReply {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+
+	if args.Term > n.currentTerm {
+		n.stepDownLocked(args.Term)
+	}
+	return InstallSnapshotReply{Term: n.currentTerm}
+}
+
+// Stop shuts down background goroutines cleanly.
+func (n *Node) Stop() {
+	n.stopOnce.Do(func() {
+		close(n.stopCh)
+	})
+	n.wg.Wait()
+}
