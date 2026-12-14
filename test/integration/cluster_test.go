@@ -1,6 +1,8 @@
 package integration
 
 import (
+	"fmt"
+	"path/filepath"
 	"sync"
 	"testing"
 	"time"
@@ -11,13 +13,14 @@ import (
 )
 
 type testCluster struct {
-	t      *testing.T
-	seed   int64
-	peers  []uint64
-	net    *simnet.Network
-	nodes  map[uint64]*raft.Node
-	stores map[uint64]*storage.MemStorage
-	alive  map[uint64]bool
+	t        *testing.T
+	seed     int64
+	peers    []uint64
+	net      *simnet.Network
+	nodes    map[uint64]*raft.Node
+	stores   map[uint64]raft.Storage
+	diskDirs map[uint64]string
+	alive    map[uint64]bool
 
 	mu          sync.Mutex
 	applied     map[uint64]map[uint64]raft.ApplyMsg
@@ -29,6 +32,16 @@ type testCluster struct {
 
 func newTestCluster(t *testing.T, count int, seed int64) *testCluster {
 	t.Helper()
+	return buildTestCluster(t, count, seed, false)
+}
+
+func newDiskTestCluster(t *testing.T, count int, seed int64) *testCluster {
+	t.Helper()
+	return buildTestCluster(t, count, seed, true)
+}
+
+func buildTestCluster(t *testing.T, count int, seed int64, useDisk bool) *testCluster {
+	t.Helper()
 
 	peers := make([]uint64, count)
 	for i := 0; i < count; i++ {
@@ -36,19 +49,35 @@ func newTestCluster(t *testing.T, count int, seed int64) *testCluster {
 	}
 
 	c := &testCluster{
-		t:       t,
-		seed:    seed,
-		peers:   peers,
-		net:     simnet.New(seed),
-		nodes:   make(map[uint64]*raft.Node, count),
-		stores:  make(map[uint64]*storage.MemStorage, count),
-		alive:   make(map[uint64]bool, count),
-		applied: make(map[uint64]map[uint64]raft.ApplyMsg, count),
-		stopCh:  make(chan struct{}),
+		t:        t,
+		seed:     seed,
+		peers:    peers,
+		net:      simnet.New(seed),
+		nodes:    make(map[uint64]*raft.Node, count),
+		stores:   make(map[uint64]raft.Storage, count),
+		diskDirs: make(map[uint64]string, count),
+		alive:    make(map[uint64]bool, count),
+		applied:  make(map[uint64]map[uint64]raft.ApplyMsg, count),
+		stopCh:   make(chan struct{}),
+	}
+
+	var baseDir string
+	if useDisk {
+		baseDir = t.TempDir()
 	}
 
 	for _, id := range peers {
-		c.stores[id] = storage.NewMemStorage()
+		if useDisk {
+			dir := filepath.Join(baseDir, fmt.Sprintf("node-%d", id))
+			c.diskDirs[id] = dir
+			ds, err := storage.OpenDisk(dir)
+			if err != nil {
+				t.Fatalf("OpenDisk(%d) failed: %v", id, err)
+			}
+			c.stores[id] = ds
+		} else {
+			c.stores[id] = storage.NewMemStorage()
+		}
 		c.applied[id] = make(map[uint64]raft.ApplyMsg)
 		c.startNode(id, seed+int64(id)*1000)
 	}
@@ -64,13 +93,22 @@ func (c *testCluster) startNode(id uint64, nodeSeed int64) {
 	var node *raft.Node
 	var err error
 
+	elecMin := 60 * time.Millisecond
+	elecMax := 120 * time.Millisecond
+	hb := 20 * time.Millisecond
+	if _, isDisk := c.diskDirs[id]; isDisk {
+		elecMin = 150 * time.Millisecond
+		elecMax = 300 * time.Millisecond
+		hb = 40 * time.Millisecond
+	}
+
 	// Register a placeholder transport; wire the node handler immediately after creation.
 	node, err = raft.NewNode(raft.Config{
 		ID:                 id,
 		Peers:              c.peers,
-		ElectionTimeoutMin: 60 * time.Millisecond,
-		ElectionTimeoutMax: 120 * time.Millisecond,
-		HeartbeatInterval:  20 * time.Millisecond,
+		ElectionTimeoutMin: elecMin,
+		ElectionTimeoutMax: elecMax,
+		HeartbeatInterval:  hb,
 		Seed:               nodeSeed,
 		Storage:            c.stores[id],
 		ApplyCh:            applyCh,
@@ -134,6 +172,15 @@ func (c *testCluster) shutdown() {
 		n.Stop()
 	}
 	c.wg.Wait()
+
+	c.mu.Lock()
+	for id, st := range c.stores {
+		if st != nil {
+			_ = st.Close()
+			c.stores[id] = nil
+		}
+	}
+	c.mu.Unlock()
 }
 
 func (c *testCluster) crash(id uint64) {
@@ -146,9 +193,31 @@ func (c *testCluster) crash(id uint64) {
 	if node != nil {
 		node.Stop()
 	}
+	if _, isDisk := c.diskDirs[id]; isDisk {
+		c.mu.Lock()
+		st := c.stores[id]
+		c.stores[id] = nil
+		c.mu.Unlock()
+		if st != nil {
+			_ = st.Close()
+		}
+	}
 }
 
 func (c *testCluster) restart(id uint64, seedOffset int64) {
+	if dir, isDisk := c.diskDirs[id]; isDisk {
+		ds, err := storage.OpenDisk(dir)
+		if err != nil {
+			c.t.Fatalf("reopen OpenDisk(%d) failed: %v", id, err)
+		}
+		c.mu.Lock()
+		c.stores[id] = ds
+		c.mu.Unlock()
+	}
+	// Reset volatile applied map for this node so tests verify fresh replay from disk/log.
+	c.mu.Lock()
+	c.applied[id] = make(map[uint64]raft.ApplyMsg)
+	c.mu.Unlock()
 	c.startNode(id, c.seed+int64(id)*1000+seedOffset)
 }
 

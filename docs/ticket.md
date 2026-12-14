@@ -29,7 +29,7 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 | **RAFT-06** | `[x]` | Log Replication (`AppendEntries`), Conflict Backtracking & Figure-8 Commit Rule | M1 | P0 | RAFT | FR-06, FR-07, FR-08 | RAFT-05 |
 | **RAFT-07** | `[x]` | Raft Five Safety Properties Monitor & P0 Convergence Test Suite | M1 | P0 | RAFT | FR-21, NFR-01 | RAFT-06 |
 | **RAFT-08** | `[x]` | Crash-Safe `DiskStorage` (CRC32C WAL, Atomic `meta.bin`, Torn-Tail Recovery) | M2 | P1 | STORE | FR-11, FR-12, FR-13, §8.3 | RAFT-03 |
-| **RAFT-09** | `[ ]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
+| **RAFT-09** | `[x]` | Raft Persistence Integration & Crash/Restart Recovery Tests | M2 | P1 | STORE | FR-11, FR-13, NFR-01 | RAFT-07, RAFT-08 |
 | **RAFT-10** | `[ ]` | KV State Machine (`Get`/`Put`/`Delete`) & Apply Loop | M2 | P1 | KV | FR-14, FR-17, §8.2 | RAFT-09 |
 | **RAFT-11** | `[ ]` | Client Deduplication (`ClientID`, `SeqNum`) & At-Most-Once Semantics | M2 | P1 | KV | FR-15, §8.2 | RAFT-10 |
 | **RAFT-12** | `[ ]` | Client Library (Leader Discovery, `LeaderHint`, Retries & Backoff) | M2 | P1 | KV | FR-16, FR-17 | RAFT-11 |
@@ -152,9 +152,9 @@ This is the end-to-end engineering breakdown for building the Raft-replicated ke
 - **Priority:** P1 | **Area:** `STORE` | **PRD Refs:** `FR-11`, `FR-13`, `NFR-01` | **Depends On:** `RAFT-07`, `RAFT-08`
 - **Files:** `pkg/raft/node.go`, `test/integration/persistence_test.go`
 - **Tasks:**
-  - [ ] Audit every state transition to guarantee `currentTerm`, `votedFor`, and `log[]` are persisted **before** replying to `RequestVote`/`AppendEntries` or sending RPCs relying on them.
-  - [ ] Load persisted `meta` and `log` on `NewNode` boot and resume safely without double-voting in the same term.
-  - [ ] Write crash/restart integration tests on both `MemStorage` and `DiskStorage` verifying zero lost committed writes after leader crash, follower crash, and rolling full-cluster restart.
+  - [x] Audit every state transition to guarantee `currentTerm`, `votedFor`, and `log[]` are persisted **before** replying to `RequestVote`/`AppendEntries` or sending RPCs relying on them.
+  - [x] Load persisted `meta` and `log` on `NewNode` boot and resume safely without double-voting in the same term.
+  - [x] Write crash/restart integration tests on both `MemStorage` and `DiskStorage` verifying zero lost committed writes after leader crash, follower crash, and rolling full-cluster restart.
 - **Acceptance Criteria:**
   - Rolling crash/restart tests on `DiskStorage` pass with zero lost committed writes and all 5 safety properties green under `-race`.
 
