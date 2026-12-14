@@ -19,11 +19,19 @@ This is a living engineering document updated as each milestone (`M0`–`M4`) cl
 - **Crash epoch guards:** Each registered node slot carries a monotonic `epoch` bumped on `CrashNode` and `RestartNode`. Transit delays and handler invocations run strictly **without** holding `Network.mu`; after a delay completes, the network re-verifies `alive && epoch == expectedEpoch` so in-flight RPCs to or from a crashed node fail cleanly with `ErrPeerUnreachable` / `ErrNodeStopped`.
 - **Deep-copy boundary:** `pkg/simnet/deepcopy.go` and `pkg/storage/mem.go` deep-copy all byte slices (`LogEntry.Command`, `InstallSnapshotArgs.Data`, `Snapshot.Data`) so simulated nodes and storage never alias mutable backing arrays.
 
-## 3. Crash-Safe Persistence (`DiskStorage`)
-*(Populated at M2 exit — `RAFT-08`, `RAFT-09`)*
+## 3. Crash-Safe Persistence (`DiskStorage`, M2)
 
-## 4. KV State Machine & At-Most-Once Deduplication
-*(Populated at M2 exit — `RAFT-10`–`RAFT-12`)*
+- **Atomic metadata & snapshots (`meta.bin`, `snapshot.bin`):** Written to `<name>.tmp`, `fsync`ed, atomically `rename`d over the target, and followed by a parent directory `fsync`. Both files carry a 4-byte magic (`RKVM` / `RKVS`), version `1`, and a trailing CRC32C (Castagnoli) checksum; any magic, version, length, or CRC mismatch fails closed on boot.
+- **Append-only WAL (`wal.bin`):** Framed with `RKVL` magic + version `1`, followed by length-prefixed records (`Append` and `TruncateFrom`) each protected by CRC32C. On boot, `replayWAL` truncates partial or CRC-corrupt **tail** records cleanly to the last valid offset (power-loss torn write) while failing closed (`ErrCorruptWAL`) on header or mid-file corruption.
+- **Snapshot WAL compaction:** `DiskStorage.SaveSnapshot` writes `snapshot.bin` atomically first, then rewrites `wal.bin` atomically with only post-snapshot entries so disk space is reclaimed without a crash window.
+- **Disk-backed election timeouts:** Real `fsync` latencies on macOS/SSD can exceed aggressive 60 ms simulation timeouts; disk-backed integration clusters use Raft §5.6 timeouts (`150–300 ms` election, `40 ms` heartbeat).
+
+## 4. KV State Machine & At-Most-Once Deduplication (M2)
+
+- **Command codec (`pkg/kv/codec.go`):** Compact little-endian framing (`Op | ClientID | SeqNum | KeyLen | ValLen | Key | Value`) with zero external serialization overhead.
+- **Linearizable apply loop (`pkg/kv/server.go`):** Every `Get`, `Put`, and `Delete` commits through `raft.Node.Propose` (preventing stale reads from deposed leaders). `Handle` registers an index-keyed waiter channel (with a bounded `earlyResults` map to handle the case where `applyLoop` commits before `Handle` acquires `s.mu`) and validates `appliedTerm == proposedTerm` (`ErrWrongTerm` on leadership replacement).
+- **At-most-once deduplication:** `kv.Server` maintains `dedup map[ClientID]dedupEntry{SeqNum, Reply}`. Mutating operations (`Put`, `Delete`) with `SeqNum <= prev.SeqNum` return the cached reply without re-mutating `s.data`, surviving retries and leader failovers.
+- **Client routing (`pkg/client/client.go`):** `Client` reuses the exact `(ClientID, SeqNum)` across retries of an operation, follows `LeaderHint` immediately on `ErrNotLeader`, falls back to round-robin + seeded jittered exponential backoff, and exposes `OpHook` for P2 Porcupine recording and latency benchmarks.
 
 ## 5. Snapshots & Log Compaction
 *(Populated at M3 exit — `RAFT-13`, `RAFT-14`)*
