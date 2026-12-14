@@ -257,7 +257,14 @@ func (c *testCluster) waitForApplied(subset []uint64, index uint64, timeout time
 		}
 		time.Sleep(10 * time.Millisecond)
 	}
-	c.t.Fatalf("seed=%d: timed out waiting for nodes %v to apply index %d", c.seed, subset, index)
+	snaps := c.snapshots()
+	c.mu.Lock()
+	appliedCounts := make(map[uint64]int, len(subset))
+	for _, id := range subset {
+		appliedCounts[id] = len(c.applied[id])
+	}
+	c.mu.Unlock()
+	c.t.Fatalf("seed=%d: timed out waiting for nodes %v to apply index %d (appliedCounts=%v, snaps=%+v)", c.seed, subset, index, appliedCounts, snaps)
 	return nil
 }
 
@@ -265,4 +272,21 @@ func (c *testCluster) appliedCount(id uint64) int {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return len(c.applied[id])
+}
+
+func (c *testCluster) snapshots() []raft.NodeSnapshot {
+	c.mu.Lock()
+	nodes := make([]*raft.Node, 0, len(c.nodes))
+	for id, n := range c.nodes {
+		if n != nil && c.alive[id] {
+			nodes = append(nodes, n)
+		}
+	}
+	c.mu.Unlock()
+
+	snaps := make([]raft.NodeSnapshot, 0, len(nodes))
+	for _, n := range nodes {
+		snaps = append(snaps, n.DebugSnapshot())
+	}
+	return snaps
 }
