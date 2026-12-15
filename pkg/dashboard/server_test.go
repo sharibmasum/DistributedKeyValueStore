@@ -24,7 +24,7 @@ func TestDashboardStatusSSEAndLiveFailoverControls(t *testing.T) {
 	// 1. Index HTML serves cleanly.
 	rec := httptest.NewRecorder()
 	srv.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/", nil))
-	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Raft-Replicated KV Cluster") {
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "Raft-Replicated Key-Value Store") {
 		t.Fatalf("GET / = %d, unexpected body", rec.Code)
 	}
 
@@ -91,5 +91,12 @@ func TestDashboardStatusSSEAndLiveFailoverControls(t *testing.T) {
 	srv.ServeHTTP(restartRec, httptest.NewRequest(http.MethodPost, fmt.Sprintf("/api/restart?id=%d", leaderID), nil))
 	if restartRec.Code != http.StatusOK {
 		t.Fatalf("POST /api/restart = %d", restartRec.Code)
+	}
+
+	// Verify /api/burst executes batch writes cleanly.
+	burstRec := httptest.NewRecorder()
+	srv.ServeHTTP(burstRec, httptest.NewRequest(http.MethodPost, "/api/burst?n=5", nil))
+	if burstRec.Code != http.StatusOK || !strings.Contains(burstRec.Body.String(), `"written":5`) {
+		t.Fatalf("POST /api/burst = %d %s", burstRec.Code, burstRec.Body.String())
 	}
 }
